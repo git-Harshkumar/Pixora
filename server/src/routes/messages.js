@@ -9,6 +9,7 @@ import {
   deliverMessage,
   imageUrlFor,
   normalizeMessageInput,
+  withReplyPreview,
 } from '../lib/messages.js'
 import { presenceOf } from '../lib/presence.js'
 
@@ -180,7 +181,7 @@ router.get('/:userId', authenticate, async (req, res) => {
 
     const hasMore = rows.length > limit
     const page = hasMore ? rows.slice(0, limit) : rows
-    const messages = page.reverse()
+    const messages = page.reverse().map(withReplyPreview)
 
     const relationship = await relationshipFor(currentUserId, otherUserId)
 
@@ -314,6 +315,7 @@ router.post('/', authenticate, async (req, res) => {
       text: normalized.text,
       imageUrl: normalized.imageUrl,
       imageId: normalized.imageId,
+      replyToId: normalized.replyToId,
     })
 
     await deliverMessage(req.app.get('io'), message)
