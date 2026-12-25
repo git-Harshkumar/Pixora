@@ -15,6 +15,8 @@ export const MESSAGE_SELECT = {
   createdAt: true,
   read: true,
   readAt: true,
+  isReply: true,
+  replyTo: { select: { id: true, text: true, imageUrl: true, sender: { select: { username: true } } } },
   sender: { select: { id: true, username: true, avatar: true } },
   receiver: { select: { id: true, username: true, avatar: true } },
 }
@@ -39,7 +41,7 @@ const badRequest = (message) => {
  * A photo has to be uploaded first: the client sends the URL the upload
  * endpoint handed back, and the server checks that this sender owns it.
  */
-export const normalizeMessageInput = ({ text, imageUrl } = {}) => {
+export const normalizeMessageInput = ({ text, imageUrl, replyToId } = {}) => {
   const cleanText = typeof text === 'string' ? text.trim() : ''
   const cleanImage = typeof imageUrl === 'string' ? imageUrl.trim() : ''
 
@@ -51,7 +53,10 @@ export const normalizeMessageInput = ({ text, imageUrl } = {}) => {
   const imageId = cleanImage ? imageIdFromUrl(cleanImage) : null
   if (cleanImage && !imageId) return { error: 'Image must be uploaded first' }
 
-  return { text: cleanText || null, imageUrl: cleanImage || null, imageId }
+  if (replyToId != null && (typeof replyToId !== 'string' || !/^[\w-]{1,64}$/.test(replyToId))) {
+    return { error: 'That message is no longer available to reply to.' }
+  }
+  return { text: cleanText || null, imageUrl: cleanImage || null, imageId, replyToId: replyToId ?? null }
 }
 
 /**
@@ -60,7 +65,15 @@ export const normalizeMessageInput = ({ text, imageUrl } = {}) => {
  * Sending the same photo twice (a retry after a lost acknowledgement) returns
  * the message that already holds it instead of failing or duplicating.
  */
-export const createMessage = async ({ senderId, receiverId, text, imageUrl, imageId }) => {
+export const createMessage = async ({ senderId, receiverId, text, imageUrl, imageId, replyToId }) => {
+  const replyUnavailable = () => badRequest('That message is no longer available to reply to.')
+  if (replyToId) {
+    const parent = await prisma.message.findFirst({
+      where: { id: replyToId, OR: [{ senderId, receiverId }, { senderId: receiverId, receiverId: senderId }] },
+      select: { id: true },
+    })
+    if (!parent) throw replyUnavailable()
+  }
   let image = null
 
   if (imageId) {
@@ -75,14 +88,17 @@ export const createMessage = async ({ senderId, receiverId, text, imageUrl, imag
         where: { id: image.messageId, senderId, receiverId },
         select: MESSAGE_SELECT,
       })
-      if (existing) return existing
+      if (existing) return withReplyPreview(existing)
       throw badRequest('That image was already sent')
     }
   }
 
   const message = await prisma.message.create({
-    data: { senderId, receiverId, text, imageUrl },
+    data: { senderId, receiverId, text, imageUrl, replyToId, isReply: Boolean(replyToId) },
     select: MESSAGE_SELECT,
+  }).catch((err) => {
+    if (replyToId && err.code === 'P2003' && String(err.meta?.field_name).includes('replyToId')) throw replyUnavailable()
+    throw err
   })
 
   if (image) {
@@ -95,7 +111,22 @@ export const createMessage = async ({ senderId, receiverId, text, imageUrl, imag
     }
   }
 
-  return message
+  return withReplyPreview(message)
+}
+
+export const withReplyPreview = (message) => {
+  const parent = message.replyTo
+  if (!parent) return message
+  const chars = [...(parent.text || '').trim().replace(/\s+/gu, ' ')]
+  return {
+    ...message,
+    replyTo: {
+      id: parent.id,
+      sender: { username: parent.sender.username },
+      text: chars.length ? `${chars.slice(0, 96).join('')}${chars.length > 96 ? '…' : ''}` : null,
+      hasImage: Boolean(parent.imageUrl),
+    },
+  }
 }
 
 export const userRoomSize = (io, userId) =>
