@@ -9,6 +9,7 @@ import { bindCallSocket } from './store/callStore'
 import CallPanel from './components/CallPanel'
 import { clearSession } from './hooks/useLogout'
 import { savedToken } from './lib/api'
+import { bindPushRefresh } from './lib/push'
 
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -50,6 +51,8 @@ const App = () => {
     }
   }, [])
 
+  useEffect(() => user?.id && token ? bindPushRefresh(user.id) : undefined, [user?.id, token])
+
   // Keep the socket connected for the whole app session (not only ChatThread),
   // so messages and follow requests arrive on every page.
   useEffect(() => {
@@ -67,7 +70,24 @@ const App = () => {
     const onPresenceState = (state) => useSocketStore.getState().mergePresence(state)
     const onNewRequest = ({ request }) => useFollowStore.getState().addIncoming(request)
     const onAccepted = ({ user: accepted }) => useFollowStore.getState().markAccepted(accepted)
+    const reportView = () => {
+      if (socket.connected) {
+        const partnerId = document.visibilityState === 'visible' && document.hasFocus()
+          ? useChatStore.getState().activeUserId : null
+        socket.emit('chat:view', { partnerId })
+      }
+    }
+    const onBlur = () => { if (socket.connected) socket.emit('chat:view', { partnerId: null }) }
+    const unwatchThread = useChatStore.subscribe((state, previous) => {
+      if (state.activeUserId !== previous.activeUserId) reportView()
+    })
+    document.addEventListener('visibilitychange', reportView)
+    window.addEventListener('focus', reportView)
+    window.addEventListener('blur', onBlur)
+    reportView()
+
     const onConnect = () => {
+      reportView()
       const chat = useChatStore.getState()
       chat.fetchConversations()
       if (chat.activeUserId) chat.fetchMessages(chat.activeUserId)
@@ -90,6 +110,10 @@ const App = () => {
 
     return () => {
       unbindCalls()
+      unwatchThread()
+      document.removeEventListener('visibilitychange', reportView)
+      window.removeEventListener('focus', reportView)
+      window.removeEventListener('blur', onBlur)
       socket.off('message:receive', onReceive)
       socket.off('message:sent', onSent)
       socket.off('messages:read', onRead)
