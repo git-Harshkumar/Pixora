@@ -157,8 +157,7 @@ model PushSubscription {
   @@index([userId])
 }
 
-// Small key/value store (used to keep the generated VAPID key pair stable
-// across restarts when no VAPID_* env vars are configured).
+// Small key/value store (can retain an existing legacy VAPID key pair).
 model Setting {
   key   String @id
   value String
