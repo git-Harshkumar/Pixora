@@ -81,28 +81,55 @@ const ChatWindow = ({ userId, otherUser }) => {
     if (list) list.scrollTop = list.scrollHeight
   }, [userId])
 
-  // When the on-screen keyboard opens (or the window is resized), keep the
-  // newest message above the composer if the reader was at the bottom before.
-  // Measured before the resize, because shrinking the viewport alone makes the
-  // distance from the bottom look large.
+  // Keep the newest message in view. This has to survive three things that
+  // change the list's height without adding a message: the on-screen keyboard
+  // opening (the viewport shrinks), the composer growing, and a photo finishing
+  // its load. The reader is only followed when they were already at the bottom.
   useEffect(() => {
     const list = listRef.current
     if (!list) return undefined
+
+    const isAtBottom = () =>
+      list.scrollHeight - list.scrollTop - list.clientHeight < 260
+
     const onScroll = () => {
-      atBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 260
+      atBottomRef.current = isAtBottom()
     }
-    const pin = () => {
-      if (atBottomRef.current) list.scrollTop = list.scrollHeight
+
+    // Scroll after the browser has laid the new size out, not before: on the
+    // resize itself scrollHeight/clientHeight are still the old ones.
+    const pinAfterLayout = () => {
+      if (!atBottomRef.current) return
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const node = listRef.current
+          if (node && atBottomRef.current) node.scrollTop = node.scrollHeight
+        })
+      })
     }
+
+    const observer = new ResizeObserver(pinAfterLayout)
+    observer.observe(list)
+    if (list.firstElementChild) observer.observe(list.firstElementChild)
+
     list.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', pin)
-    window.visualViewport?.addEventListener('resize', pin)
+    window.addEventListener('resize', pinAfterLayout)
+    window.visualViewport?.addEventListener('resize', pinAfterLayout)
+
     return () => {
+      observer.disconnect()
       list.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', pin)
-      window.visualViewport?.removeEventListener('resize', pin)
+      window.removeEventListener('resize', pinAfterLayout)
+      window.visualViewport?.removeEventListener('resize', pinAfterLayout)
     }
-  }, [])
+  }, [userId])
+
+  /** A photo just took up space: follow it if the reader is at the bottom. */
+  const keepAtBottomAfterLoad = () => {
+    if (!atBottomRef.current) return
+    const list = listRef.current
+    if (list) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight })
+  }
 
   // Mark the thread read while it is open and the tab is visible
   useEffect(() => {
@@ -306,6 +333,7 @@ const ChatWindow = ({ userId, otherUser }) => {
                       <img
                         src={mediaUrl(msg.localImageUrl || msg.imageUrl)}
                         alt={msg.text || 'Photo'}
+                        onLoad={keepAtBottomAfterLoad}
                         className={`rounded-2xl max-h-72 w-auto max-w-full object-cover border ${
                           msg.failed ? 'border-red-500/70' : 'border-surface-border'
                         }`}
@@ -342,6 +370,7 @@ const ChatWindow = ({ userId, otherUser }) => {
                           <img
                             src={mediaUrl(msg.localImageUrl || msg.imageUrl)}
                             alt={msg.text || 'Photo'}
+                            onLoad={keepAtBottomAfterLoad}
                             className="rounded-xl max-h-72 w-auto max-w-full object-cover"
                           />
                         </button>
@@ -402,7 +431,11 @@ const ChatWindow = ({ userId, otherUser }) => {
       </div>
 
       {/* Input */}
-      <form onSubmit={handleSend} className="flex items-center gap-2 px-4 py-3 border-t border-surface-border">
+      <form
+        onSubmit={handleSend}
+        data-testid="composer"
+        className="flex items-center gap-2 px-4 py-3 border-t border-surface-border"
+      >
         <input
           ref={fileInputRef}
           type="file"
