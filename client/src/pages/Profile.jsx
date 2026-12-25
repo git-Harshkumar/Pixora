@@ -5,6 +5,7 @@ import api from '../lib/api'
 import Navbar from '../components/Navbar'
 import Avatar from '../components/Avatar'
 import FollowButton from '../components/FollowButton'
+import { useFollowStore } from '../store/followStore'
 import PostGrid from '../components/PostGrid'
 import { useAuthStore } from '../store/authStore'
 import { usePostStore } from '../store/postStore'
@@ -27,6 +28,8 @@ const Profile = () => {
   const [listLoading, setListLoading] = useState(false)
   const [listUsers, setListUsers] = useState([])
 
+  const { openModal, fetchIncoming, acceptedUser } = useFollowStore()
+
   const isOwn = currentUser?.username === username
 
   const fetchProfile = async () => {
@@ -45,6 +48,15 @@ const Profile = () => {
   useEffect(() => {
     fetchProfile()
   }, [username])
+
+  useEffect(() => {
+    if (isOwn) fetchIncoming()
+  }, [isOwn, username])
+
+  // Someone accepted our follow request while we are looking at their profile
+  useEffect(() => {
+    if (acceptedUser?.username && acceptedUser.username === username) fetchProfile()
+  }, [acceptedUser?.username, username])
 
    const handleLogout = () => {
     logout()
@@ -135,8 +147,11 @@ const Profile = () => {
                 ) : (
                   <FollowButton
                     userId={profile.id}
-                    initialFollowing={!!profile.isFollowing}
-                    onToggle={() => fetchFeed(true)}
+                    followState={profile.followState || (profile.isFollowing ? 'following' : 'none')}
+                    onToggle={(next) => {
+                      setProfile((p) => ({ ...p, followState: next, isFollowing: next === 'following' }))
+                      fetchFeed(true)
+                    }}
                   />
                 )}
                 {!isOwn && (
@@ -163,6 +178,16 @@ const Profile = () => {
                   onClick={() => openList('following')}
                 />
               </div>
+
+              {isOwn && profile.pendingRequestCount > 0 && (
+                <button
+                  type="button"
+                  onClick={openModal}
+                  className="mb-3 flex items-center gap-1.5 text-xs text-brand-400 hover:underline"
+                >
+                  Follow requests ({profile.pendingRequestCount})
+                </button>
+              )}
 
               {profile.bio && (
                 <p className="text-sm text-gray-300 leading-relaxed">{profile.bio}</p>

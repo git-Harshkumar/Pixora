@@ -1,5 +1,10 @@
 import { verifyToken } from '../utils/jwt.js'
 import prisma from '../lib/prisma.js'
+import {
+  createMessage,
+  deliverMessage,
+  normalizeMessageInput,
+} from '../lib/messages.js'
 
 /**
  * Initialise Socket.IO handlers on a given `io` instance.
@@ -39,40 +44,45 @@ export const initSocket = (io) => {
     console.log(`[SOCKET] ${username} connected (${socket.id})`)
 
     // ── message:send ───────────────────────────────────────────────────────────
-    socket.on('message:send', async ({ receiverId, text }) => {
-      try {
-        if (!receiverId || !text?.trim()) return
+    // Ack shape: { ok: true, message, tempId } | { ok: false, error }
+    socket.on('message:send', async (payload, ack) => {
+      const respond = typeof ack === 'function' ? ack : () => {}
 
-        // Persist to database
-        const message = await prisma.message.create({
-          data: {
-            text: text.trim(),
-            senderId: userId,
-            receiverId,
-          },
-          select: {
-            id: true,
-            text: true,
-            createdAt: true,
-            read: true,
-            sender: { select: { id: true, username: true, avatar: true } },
-            receiver: { select: { id: true, username: true, avatar: true } },
-          },
+      try {
+        const { receiverId, tempId } = payload || {}
+
+        if (!receiverId) return respond({ ok: false, error: 'receiverId is required', tempId })
+        if (receiverId === userId) {
+          return respond({ ok: false, error: 'You cannot message yourself', tempId })
+        }
+
+        const receiver = await prisma.user.findUnique({
+          where: { id: receiverId },
+          select: { id: true },
+        })
+        if (!receiver) return respond({ ok: false, error: 'User not found', tempId })
+
+        const normalized = normalizeMessageInput(payload)
+        if (normalized.error) return respond({ ok: false, error: normalized.error, tempId })
+
+        const message = await createMessage({
+          senderId: userId,
+          receiverId,
+          text: normalized.text,
+          imageUrl: normalized.imageUrl,
         })
 
-        // Emit to receiver's room
-        io.to(receiverId).emit('message:receive', { message })
+        await deliverMessage(io, message)
 
-        // Emit back to sender (for confirmation / multi-tab support)
-        socket.emit('message:receive', { message })
+        return respond({ ok: true, message, tempId })
       } catch (err) {
         console.error('[SOCKET message:send]', err)
-        socket.emit('error', { message: 'Failed to send message' })
+        return respond({ ok: false, error: 'Could not send message' })
       }
     })
 
     // ── typing:start ───────────────────────────────────────────────────────────
-    socket.on('typing:start', ({ receiverId }) => {
+    socket.on('typing:start', ({ receiverId } = {}) => {
       if (!receiverId) return
       io.to(receiverId).emit('typing:indicator', {
         senderId: userId,
@@ -82,7 +92,7 @@ export const initSocket = (io) => {
     })
 
     // ── typing:stop ────────────────────────────────────────────────────────────
-    socket.on('typing:stop', ({ receiverId }) => {
+    socket.on('typing:stop', ({ receiverId } = {}) => {
       if (!receiverId) return
       io.to(receiverId).emit('typing:indicator', {
         senderId: userId,

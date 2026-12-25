@@ -26,6 +26,10 @@ model User {
   following        Follow[]  @relation("follower")
   sentMessages     Message[] @relation("sender")
   receivedMessages Message[] @relation("receiver")
+
+  followRequestsSent     FollowRequest[] @relation("followRequester")
+  followRequestsReceived FollowRequest[] @relation("followRequestTarget")
+  pushSubscriptions      PushSubscription[]
 }
 
 model Post {
@@ -71,14 +75,57 @@ model Follow {
   @@id([followerId, followingId])
 }
 
-model Message {
+// A pending follow request. A Follow row is only created once the target
+// accepts, or straight away when the target already follows the requester.
+model FollowRequest {
   id        String   @id @default(uuid())
-  text      String
   createdAt DateTime @default(now())
-  read      Boolean  @default(false)
+
+  requester   User   @relation("followRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  requesterId String
+  target      User   @relation("followRequestTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  targetId    String
+
+  @@unique([requesterId, targetId])
+  @@index([targetId, createdAt])
+}
+
+model Message {
+  id        String    @id @default(uuid())
+  text      String?
+  imageUrl  String?
+  createdAt DateTime  @default(now())
+  read      Boolean   @default(false)
+  readAt    DateTime?
 
   sender     User   @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
   senderId   String
   receiver   User   @relation("receiver", fields: [receiverId], references: [id], onDelete: Cascade)
   receiverId String
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, read])
+}
+
+// Browser push subscription (one row per device/browser that opted in).
+model PushSubscription {
+  id        String   @id @default(uuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  lastUsedAt DateTime?
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@index([userId])
+}
+
+// Small key/value store (used to keep the generated VAPID key pair stable
+// across restarts when no VAPID_* env vars are configured).
+model Setting {
+  key   String @id
+  value String
 }

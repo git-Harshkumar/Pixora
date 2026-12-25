@@ -1,31 +1,33 @@
 import React, { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 import Navbar from '../components/Navbar'
 import ChatSidebar from '../components/ChatSidebar'
 import ChatWindow from '../components/ChatWindow'
-import { useChatStore } from '../store/chatStore'
-import { useAuthStore } from '../store/authStore'
 import api from '../lib/api'
 
 const ChatThread = () => {
   const { userId } = useParams()
-  const { user } = useAuthStore()
-  const { setCurrentUserId } = useChatStore()
   const [otherUser, setOtherUser] = useState(null)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    if (user) setCurrentUserId(user.id)
-  }, [user])
-
-  // Fetch other user info
-  useEffect(() => {
+    let cancelled = false
     const fetchOtherUser = async () => {
+      setLoading(true)
       try {
-        const { data } = await api.get(`/messages/${userId}`)
-        setOtherUser(data.data.otherUser)
-      } catch {}
+        const { data } = await api.get(`/messages/${userId}`, { params: { limit: 1 } })
+        if (!cancelled) setOtherUser(data.data.otherUser)
+      } catch {
+        if (!cancelled) setOtherUser(null)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }
     fetchOtherUser()
+    return () => {
+      cancelled = true
+    }
   }, [userId])
 
   return (
@@ -45,7 +47,13 @@ const ChatThread = () => {
 
               {/* Chat Window */}
               <div className="flex-1 flex flex-col min-w-0">
-                <ChatWindow userId={userId} otherUser={otherUser} />
+                {loading ? (
+                  <div className="flex flex-1 items-center justify-center">
+                    <Loader2 size={22} className="animate-spin text-brand-500" />
+                  </div>
+                ) : (
+                  <ChatWindow userId={userId} otherUser={otherUser} />
+                )}
               </div>
             </div>
           </div>

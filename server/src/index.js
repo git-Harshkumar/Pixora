@@ -11,7 +11,10 @@ import authRoutes from './routes/auth.js'
 import userRoutes from './routes/users.js'
 import postRoutes from './routes/posts.js'
 import messageRoutes from './routes/messages.js'
+import pushRoutes from './routes/push.js'
 import { initSocket } from './socket/index.js'
+import { initPush } from './utils/push.js'
+import { UPLOAD_DIR } from './utils/storage.js'
 
 /** Comma-separated list, e.g. https://app.vercel.app,https://*.vercel.app not supported — list each preview host or use one production URL */
 const clientOrigins = (process.env.CLIENT_ORIGIN || '')
@@ -70,6 +73,10 @@ app.use('/api/auth', authRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/posts', postRoutes)
 app.use('/api/messages', messageRoutes)
+app.use('/api/push', pushRoutes)
+
+// Locally stored images (used when Cloudinary is not configured)
+app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }))
 
 // ── 404 Handler ───────────────────────────────────────────────────────────────
 app.use((req, res) => {
@@ -99,4 +106,10 @@ httpServer.listen(PORT, () => {
   console.log(`\n Pixora server running on http://localhost:${PORT}`)
   console.log(` Socket.IO ready`)
   console.log(` Environment: ${process.env.NODE_ENV || 'development'}\n`)
+
+  // Web push needs VAPID keys. They come from env vars when set, otherwise one
+  // pair is generated once and kept in the database.
+  initPush()
+    .then(() => console.log(' Web push ready'))
+    .catch((err) => console.error(' Web push disabled:', err.message))
 }) 

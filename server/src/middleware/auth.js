@@ -47,27 +47,30 @@ export const authenticate = async (req, res, next) => {
 export const optionalAuthenticate = async (req, _res, next) => {
   try {
     const authHeader = req.headers.authorization
-    if (!authHeader || !authHeader.startsWith('Bearer ')) return next()
 
-    const token = authHeader.split(' ')[1]
-    const payload = verifyToken(token)
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const token = authHeader.split(' ')[1]
+      const payload = verifyToken(token)
 
-    const user = await prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        username: true,
-        email: true,
-        avatar: true,
-        bio: true,
-        createdAt: true,
-      },
-    })
+      const user = await prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: {
+          id: true,
+          username: true,
+          email: true,
+          avatar: true,
+          bio: true,
+          createdAt: true,
+        },
+      })
 
-    if (user) req.user = user
+      if (user) req.user = user
+    }
   } catch {
-    // ignore
-  } finally {
-    next()
+    // ignore invalid or missing tokens
   }
+
+  // Exactly one next() per request: calling it twice runs the route twice and
+  // the second response throws ERR_HTTP_HEADERS_SENT.
+  next()
 }

@@ -2,54 +2,243 @@ import express from 'express'
 import prisma from '../lib/prisma.js'
 import { authenticate } from '../middleware/auth.js'
 import { successResponse, errorResponse } from '../utils/response.js'
+import upload from '../middleware/upload.js'
+import { storeImage } from '../utils/storage.js'
+import {
+  MESSAGE_SELECT,
+  createMessage,
+  deliverMessage,
+  normalizeMessageInput,
+} from '../lib/messages.js'
 
 const router = express.Router()
 
+const THREAD_PAGE_SIZE = 30
+
+// Multer errors (wrong type, too large) are client mistakes, not server faults.
+const uploadSingle = (field) => (req, res, next) =>
+  upload.single(field)(req, res, (err) => {
+    if (!err) return next()
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Image is too large (max 10 MB)'
+        : err.message || 'Could not read the image'
+    return errorResponse(res, message, 400)
+  })
+
+const threadWhere = (a, b) => ({
+  OR: [
+    { senderId: a, receiverId: b },
+    { senderId: b, receiverId: a },
+  ],
+})
+
+/**
+ * Relationship between viewer and target:
+ * 'following' | 'requested' | 'none', plus whether the target follows back.
+ */
+const relationshipFor = async (viewerId, targetId) => {
+  if (!viewerId || viewerId === targetId) {
+    return { followState: 'none', followsYou: false }
+  }
+
+  const [follow, request, reverse] = await Promise.all([
+    prisma.follow.findUnique({
+      where: { followerId_followingId: { followerId: viewerId, followingId: targetId } },
+      select: { followerId: true },
+    }),
+    prisma.followRequest.findUnique({
+      where: { requesterId_targetId: { requesterId: viewerId, targetId } },
+      select: { id: true },
+    }),
+    prisma.follow.findUnique({
+      where: { followerId_followingId: { followerId: targetId, followingId: viewerId } },
+      select: { followerId: true },
+    }),
+  ])
+
+  return {
+    followState: follow ? 'following' : request ? 'requested' : 'none',
+    followsYou: Boolean(reverse),
+  }
+}
+
+// ─── POST /api/messages/upload ────────────────────────────────────────────────
+// Upload an image to attach to a message. Returns the URL to send with it.
+router.post('/upload', authenticate, uploadSingle('image'), async (req, res) => {
+  try {
+    if (!req.file) return errorResponse(res, 'Image is required', 400)
+
+    const url = await storeImage(
+      req.file.buffer,
+      req.file.mimetype,
+      'pixora/messages',
+      req
+    )
+
+    return successResponse(res, { url }, 'Image uploaded', 201)
+  } catch (err) {
+    console.error('[MESSAGES UPLOAD]', err)
+    return errorResponse(res, 'Could not upload image', 500)
+  }
+})
+
 // ─── GET /api/messages/:userId ────────────────────────────────────────────────
-// Fetch full message history between the logged-in user and another user
+// One page of the thread, newest page first. ?before=<messageId>&limit=30
 router.get('/:userId', authenticate, async (req, res) => {
   try {
     const currentUserId = req.user.id
     const otherUserId = req.params.userId
 
+    if (otherUserId === currentUserId) {
+      return errorResponse(res, 'You cannot open a conversation with yourself', 400)
+    }
+
     const otherUser = await prisma.user.findUnique({
       where: { id: otherUserId },
-      select: { id: true, username: true, avatar: true },
+      select: { id: true, username: true, avatar: true, bio: true },
     })
     if (!otherUser) return errorResponse(res, 'User not found', 404)
 
-    const messages = await prisma.message.findMany({
-      where: {
-        OR: [
-          { senderId: currentUserId, receiverId: otherUserId },
-          { senderId: otherUserId, receiverId: currentUserId },
-        ],
-      },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        text: true,
-        createdAt: true,
-        read: true,
-        sender: { select: { id: true, username: true, avatar: true } },
-        receiver: { select: { id: true, username: true, avatar: true } },
-      },
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || THREAD_PAGE_SIZE, 1), 100)
+    const before = typeof req.query.before === 'string' ? req.query.before : null
+
+    let cursor = null
+    if (before) {
+      const anchor = await prisma.message.findUnique({ where: { id: before } })
+      // If the anchor is gone or belongs to another thread, ignore it.
+      if (
+        anchor &&
+        ((anchor.senderId === currentUserId && anchor.receiverId === otherUserId) ||
+          (anchor.senderId === otherUserId && anchor.receiverId === currentUserId))
+      ) {
+        cursor = { id: anchor.id }
+      }
+    }
+
+    const rows = await prisma.message.findMany({
+      where: threadWhere(currentUserId, otherUserId),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor && { cursor, skip: 1 }),
+      select: MESSAGE_SELECT,
     })
 
-    // Mark unread messages as read
-    await prisma.message.updateMany({
-      where: {
-        senderId: otherUserId,
-        receiverId: currentUserId,
-        read: false,
-      },
-      data: { read: true },
-    })
+    const hasMore = rows.length > limit
+    const page = hasMore ? rows.slice(0, limit) : rows
+    const messages = page.reverse()
 
-    return successResponse(res, { messages, otherUser })
+    const relationship = await relationshipFor(currentUserId, otherUserId)
+
+    // Opening the thread (no ?before) marks everything unread as read and tells
+    // the sender, so their side can show "Seen".
+    let readIds = []
+    let readAt = null
+    if (!before) {
+      const unread = await prisma.message.findMany({
+        where: { senderId: otherUserId, receiverId: currentUserId, read: false },
+        select: { id: true },
+      })
+      if (unread.length) {
+        readAt = new Date()
+        readIds = unread.map((m) => m.id)
+        await prisma.message.updateMany({
+          where: { id: { in: readIds } },
+          data: { read: true, readAt },
+        })
+        for (const msg of messages) {
+          if (readIds.includes(msg.id)) {
+            msg.read = true
+            msg.readAt = readAt
+          }
+        }
+        req.app.get('io')?.to(otherUserId).emit('messages:read', {
+          by: currentUserId,
+          messageIds: readIds,
+          readAt,
+        })
+      }
+    }
+
+    return successResponse(res, {
+      messages,
+      otherUser: { ...otherUser, ...relationship },
+      hasMore,
+      nextCursor: hasMore ? messages[0]?.id ?? null : null,
+      markedRead: readIds.length,
+    })
   } catch (err) {
     console.error('[MESSAGES GET]', err)
     return errorResponse(res, 'Could not fetch messages', 500)
+  }
+})
+
+// ─── POST /api/messages/:userId/read ──────────────────────────────────────────
+// Mark the thread as read without fetching it (used while the thread is open).
+router.post('/:userId/read', authenticate, async (req, res) => {
+  try {
+    const currentUserId = req.user.id
+    const otherUserId = req.params.userId
+
+    const unread = await prisma.message.findMany({
+      where: { senderId: otherUserId, receiverId: currentUserId, read: false },
+      select: { id: true },
+    })
+
+    if (!unread.length) return successResponse(res, { count: 0, readAt: null })
+
+    const readAt = new Date()
+    const messageIds = unread.map((m) => m.id)
+    await prisma.message.updateMany({
+      where: { id: { in: messageIds } },
+      data: { read: true, readAt },
+    })
+
+    req.app.get('io')?.to(otherUserId).emit('messages:read', {
+      by: currentUserId,
+      messageIds,
+      readAt,
+    })
+
+    return successResponse(res, { count: messageIds.length, readAt, messageIds })
+  } catch (err) {
+    console.error('[MESSAGES READ]', err)
+    return errorResponse(res, 'Could not mark messages as read', 500)
+  }
+})
+
+// ─── POST /api/messages ───────────────────────────────────────────────────────
+// HTTP fallback for sending when the socket is not connected.
+router.post('/', authenticate, async (req, res) => {
+  try {
+    const { receiverId } = req.body || {}
+    if (!receiverId) return errorResponse(res, 'receiverId is required', 400)
+    if (receiverId === req.user.id) {
+      return errorResponse(res, 'You cannot message yourself', 400)
+    }
+
+    const receiver = await prisma.user.findUnique({
+      where: { id: receiverId },
+      select: { id: true },
+    })
+    if (!receiver) return errorResponse(res, 'User not found', 404)
+
+    const normalized = normalizeMessageInput(req.body)
+    if (normalized.error) return errorResponse(res, normalized.error, 400)
+
+    const message = await createMessage({
+      senderId: req.user.id,
+      receiverId,
+      text: normalized.text,
+      imageUrl: normalized.imageUrl,
+    })
+
+    await deliverMessage(req.app.get('io'), message)
+
+    return successResponse(res, { message }, 'Message sent', 201)
+  } catch (err) {
+    console.error('[MESSAGES SEND]', err)
+    return errorResponse(res, 'Could not send message', 500)
   }
 })
 
@@ -58,66 +247,71 @@ router.get('/', authenticate, async (req, res) => {
   try {
     const userId = req.user.id
 
-    // Only show conversations with users that have a follow relation
-    // (either you follow them or they follow you)
-    const [followingRows, followerRows] = await Promise.all([
-      prisma.follow.findMany({
-        where: { followerId: userId },
-        select: { followingId: true },
-      }),
-      prisma.follow.findMany({
-        where: { followingId: userId },
-        select: { followerId: true },
-      }),
-    ])
-    const allowedUserIds = new Set([
-      ...followingRows.map((r) => r.followingId),
-      ...followerRows.map((r) => r.followerId),
-    ])
+    // Latest message per conversation partner (Postgres DISTINCT ON).
+    const latest = await prisma.$queryRaw`
+      SELECT DISTINCT ON (partner) id, text, "imageUrl", "createdAt", read, "senderId", "receiverId", partner
+      FROM (
+        SELECT m.id, m.text, m."imageUrl", m."createdAt", m.read, m."senderId", m."receiverId",
+          CASE WHEN m."senderId" = ${userId} THEN m."receiverId" ELSE m."senderId" END AS partner
+        FROM "Message" m
+        WHERE m."senderId" = ${userId} OR m."receiverId" = ${userId}
+      ) t
+      ORDER BY partner, "createdAt" DESC, id DESC
+    `
 
-    // Find all unique conversations
-    const rawMessages = await prisma.message.findMany({
-      where: {
-        OR: [{ senderId: userId }, { receiverId: userId }],
-      },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        text: true,
-        createdAt: true,
-        read: true,
-        senderId: true,
-        receiverId: true,
-        sender: { select: { id: true, username: true, avatar: true } },
-        receiver: { select: { id: true, username: true, avatar: true } },
-      },
+    const unreadRows = await prisma.message.groupBy({
+      by: ['senderId'],
+      where: { receiverId: userId, read: false },
+      _count: { _all: true },
     })
+    const unreadBySender = new Map(unreadRows.map((r) => [r.senderId, r._count._all]))
 
-    // Build unique conversation map (keyed by other user's id)
-    const conversationMap = new Map()
-    for (const msg of rawMessages) {
-      const other = msg.senderId === userId ? msg.receiver : msg.sender
-      const otherId = other.id
-
-      // Guard: never create a "conversation with myself"
-      if (otherId === userId) continue
-
-      // Only keep conversations with allowed users (follow relation)
-      if (!allowedUserIds.has(otherId)) continue
-
-      if (!conversationMap.has(otherId)) {
-        conversationMap.set(otherId, {
-          user: other,
-          lastMessage: msg,
-          unreadCount: 0,
+    const partnerIds = latest.map((row) => row.partner).filter((id) => id !== userId)
+    const partners = partnerIds.length
+      ? await prisma.user.findMany({
+          where: { id: { in: partnerIds } },
+          select: { id: true, username: true, avatar: true },
         })
-      }
-      if (!msg.read && msg.receiverId === userId) {
-        conversationMap.get(otherId).unreadCount++
-      }
-    }
+      : []
+    const partnerById = new Map(partners.map((u) => [u.id, u]))
 
-    const conversations = Array.from(conversationMap.values())
+    const [outgoingRequests, incomingRequests] = await Promise.all([
+      prisma.followRequest.findMany({
+        where: { requesterId: userId, targetId: { in: partnerIds } },
+        select: { targetId: true },
+      }),
+      prisma.followRequest.findMany({
+        where: { targetId: userId, requesterId: { in: partnerIds } },
+        select: { requesterId: true },
+      }),
+    ])
+    const outgoingPending = new Set(outgoingRequests.map((r) => r.targetId))
+    const incomingPending = new Set(incomingRequests.map((r) => r.requesterId))
+
+    const conversations = latest
+      .filter((row) => row.partner && row.partner !== userId && partnerById.has(row.partner))
+      .map((row) => {
+        const partner = partnerById.get(row.partner)
+        return {
+          user: partner,
+          lastMessage: {
+            id: row.id,
+            text: row.text,
+            imageUrl: row.imageUrl,
+            createdAt: row.createdAt,
+            read: row.read,
+            senderId: row.senderId,
+            receiverId: row.receiverId,
+          },
+          unreadCount: unreadBySender.get(row.partner) || 0,
+          requestState: outgoingPending.has(row.partner)
+            ? 'outgoing'
+            : incomingPending.has(row.partner)
+            ? 'incoming'
+            : null,
+        }
+      })
+      .sort((a, b) => new Date(b.lastMessage.createdAt) - new Date(a.lastMessage.createdAt))
 
     return successResponse(res, { conversations })
   } catch (err) {

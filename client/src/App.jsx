@@ -4,6 +4,7 @@ import { Toaster } from 'react-hot-toast'
 import { useAuthStore } from './store/authStore'
 import { useSocketStore } from './store/socketStore'
 import { useChatStore } from './store/chatStore'
+import { useFollowStore } from './store/followStore'
 
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -30,19 +31,49 @@ const PublicOnly = ({ children }) => {
 
 const App = () => {
   const { user, token } = useAuthStore()
-  const { connect, disconnect } = useSocketStore()
-  const { receiveMessage, setCurrentUserId } = useChatStore()
+  const connect = useSocketStore((state) => state.connect)
 
-  // Keep socket connected for the whole app session (not only ChatThread),
-  // so real-time events like follow requests can arrive anywhere.
+  // Keep the socket connected for the whole app session (not only ChatThread),
+  // so messages and follow requests arrive on every page.
   useEffect(() => {
-    if (user?.id) setCurrentUserId(user.id)
-  }, [user?.id, setCurrentUserId])
+    if (!token || !user?.id) return
 
-  useEffect(() => {
-    if (token) connect(token, receiveMessage, null)
-    return () => disconnect()
-  }, [token, connect, disconnect, receiveMessage])
+    const socket = connect(token)
+
+    const onReceive = ({ message }) => useChatStore.getState().receiveMessage(message)
+    const onSent = ({ message }) => useChatStore.getState().confirmSent(message)
+    const onRead = (payload) => useChatStore.getState().markReadByPartner(payload)
+    const onTyping = (payload) => useChatStore.getState().setTyping(payload)
+    const onNewRequest = ({ request }) => useFollowStore.getState().addIncoming(request)
+    const onAccepted = ({ user: accepted }) => useFollowStore.getState().markAccepted(accepted)
+    const onConnect = () => {
+      const chat = useChatStore.getState()
+      chat.fetchConversations()
+      if (chat.activeUserId) chat.fetchMessages(chat.activeUserId)
+      useFollowStore.getState().fetchIncoming()
+    }
+
+    socket.on('message:receive', onReceive)
+    socket.on('message:sent', onSent)
+    socket.on('messages:read', onRead)
+    socket.on('typing:indicator', onTyping)
+    socket.on('follow:request:new', onNewRequest)
+    socket.on('follow:request:accepted', onAccepted)
+    socket.on('connect', onConnect)
+
+    useChatStore.getState().fetchConversations()
+    useFollowStore.getState().fetchIncoming()
+
+    return () => {
+      socket.off('message:receive', onReceive)
+      socket.off('message:sent', onSent)
+      socket.off('messages:read', onRead)
+      socket.off('typing:indicator', onTyping)
+      socket.off('follow:request:new', onNewRequest)
+      socket.off('follow:request:accepted', onAccepted)
+      socket.off('connect', onConnect)
+    }
+  }, [token, user?.id, connect])
 
   return (
     <BrowserRouter>
