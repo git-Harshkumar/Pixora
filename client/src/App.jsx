@@ -5,6 +5,10 @@ import { useAuthStore } from './store/authStore'
 import { useSocketStore } from './store/socketStore'
 import { useChatStore } from './store/chatStore'
 import { useFollowStore } from './store/followStore'
+import { bindCallSocket } from './store/callStore'
+import CallPanel from './components/CallPanel'
+import { clearSession } from './hooks/useLogout'
+import { savedToken } from './lib/api'
 
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -33,12 +37,26 @@ const App = () => {
   const { user, token } = useAuthStore()
   const connect = useSocketStore((state) => state.connect)
 
+  useEffect(() => {
+    const check = (event) => {
+      if (event.type === 'storage' && event.key !== 'pixora-auth' && event.key !== null) return
+      if (!savedToken() && useAuthStore.getState().token) clearSession()
+    }
+    window.addEventListener('storage', check)
+    window.addEventListener('pageshow', check)
+    return () => {
+      window.removeEventListener('storage', check)
+      window.removeEventListener('pageshow', check)
+    }
+  }, [])
+
   // Keep the socket connected for the whole app session (not only ChatThread),
   // so messages and follow requests arrive on every page.
   useEffect(() => {
     if (!token || !user?.id) return
 
     const socket = connect(token)
+    const unbindCalls = bindCallSocket(socket)
 
     const onReceive = ({ message }) => useChatStore.getState().receiveMessage(message)
     const onSent = ({ message }) => useChatStore.getState().confirmSent(message)
@@ -71,6 +89,7 @@ const App = () => {
     useFollowStore.getState().fetchIncoming()
 
     return () => {
+      unbindCalls()
       socket.off('message:receive', onReceive)
       socket.off('message:sent', onSent)
       socket.off('messages:read', onRead)
@@ -100,6 +119,7 @@ const App = () => {
         }}
       />
 
+      {user && token && <CallPanel />}
       <Routes>
         {/* Auth Routes */}
         <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />

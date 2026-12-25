@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Prefer the device's color emoji font. Only systems missing it fetch the
+   self-hosted fallback, and only when an emoji-only message is displayed. */
+@font-face {
+  font-family: 'Pixora Color Emoji';
+  src: local('Noto Color Emoji'), url('@fontsource/noto-color-emoji/files/noto-color-emoji-emoji-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+
+.emoji-message {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Pixora Color Emoji', sans-serif;
+}
+
+
 @layer base {
   * {
     box-sizing: border-box;
