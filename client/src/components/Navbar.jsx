@@ -1,19 +1,21 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Home, Compass, PlusSquare, MessageCircle, Search, X, Bell,
+  Home, Compass, PlusSquare, MessageCircle, Search, X, Bell, LogOut,
 } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { useChatStore } from '../store/chatStore'
 import { useFollowStore } from '../store/followStore'
 import Avatar from './Avatar'
 import FollowRequestsModal from './FollowRequestsModal'
+import useLogout from '../hooks/useLogout'
 
 const Navbar = () => {
   const { user } = useAuthStore()
   const { conversations } = useChatStore()
   const { incoming, openModal } = useFollowStore()
   const navigate = useNavigate()
+  const logout = useLogout()
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileSearch, setMobileSearch] = useState(false)
 
@@ -32,7 +34,7 @@ const Navbar = () => {
   return (
     <>
       <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-surface-border">
-        <div className="max-w-5xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="max-w-5xl mx-auto px-2 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo */}
           <Link to="/" className="text-lg sm:text-xl font-bold text-brand-400 shrink-0">
             Pixora
@@ -59,7 +61,7 @@ const Navbar = () => {
           </form>
 
           {/* Nav Icons */}
-          <div className="flex items-center gap-0.5 sm:gap-1">
+          <div className="flex items-center gap-0.5 sm:gap-1 max-[359px]:gap-0 max-[359px]:[&_svg]:w-[18px]">
             <NavIcon to="/" icon={<Home size={22} />} label="Home" />
             <NavIcon to="/explore" icon={<Compass size={22} />} label="Explore" />
             <NavIcon to="/post/new" icon={<PlusSquare size={22} />} label="New Post" />
@@ -67,7 +69,7 @@ const Navbar = () => {
             <Link
               to="/messages"
               title="Messages"
-              className="relative p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
             >
               <MessageCircle size={22} />
               {unreadMessages > 0 && (
@@ -81,7 +83,7 @@ const Navbar = () => {
               type="button"
               onClick={openModal}
               title="Follow requests"
-              className="relative p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
             >
               <Bell size={22} />
               {requestCount > 0 && (
@@ -93,14 +95,24 @@ const Navbar = () => {
 
             {/* Search Icon for mobile */}
             <button
-              className="p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all md:hidden"
+              className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all md:hidden"
               onClick={() => setMobileSearch((v) => !v)}
             >
               <Search size={22} />
             </button>
 
+            <button
+              type="button"
+              onClick={logout}
+              aria-label="Log out"
+              title="Log out"
+              className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-red-400 hover:bg-surface-elevated"
+            >
+              <LogOut size={22} />
+            </button>
+
             {/* Profile Avatar */}
-            <Link to={`/profile/${user?.username}`} className="ml-1 p-0.5">
+            <Link to={`/profile/${user?.username}`} className="ml-0.5 sm:ml-1 p-0.5 shrink-0">
               <Avatar src={user?.avatar} username={user?.username} size="sm" />
             </Link>
           </div>
@@ -136,7 +148,7 @@ const NavIcon = ({ to, icon, label }) => (
   <Link
     to={to}
     title={label}
-    className="p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+    className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
   >
     {icon}
   </Link>

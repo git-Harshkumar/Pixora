@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Send, ArrowLeft, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock, Trash2,
+  Send, ArrowLeft, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock, Trash2, Video, Reply, X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useChatStore } from '../store/chatStore'
 import { useSocketStore } from '../store/socketStore'
 import { useAuthStore } from '../store/authStore'
+import { useCallStore } from '../store/callStore'
+import { emojiOnlyCount } from '../utils/emoji'
 import Avatar from './Avatar'
 import PresenceDot from './PresenceDot'
 import TypingIndicator from './TypingIndicator'
@@ -14,6 +16,15 @@ import ImageLightbox from './ImageLightbox'
 import { formatDistanceToNow } from '../utils/time'
 import { prepareImage } from '../lib/image'
 import { mediaUrl } from '../lib/api'
+
+const quoteText = (parent) => parent.text || (parent.hasImage ? 'Photo' : 'Message')
+const makeQuote = (message) => {
+  const chars = [...(message.text || '').trim().replace(/\s+/gu, ' ')]
+  return {
+    id: message.id, sender: message.sender, hasImage: Boolean(message.imageUrl),
+    text: chars.length ? `${chars.slice(0, 96).join('')}${chars.length > 96 ? '…' : ''}` : null,
+  }
+}
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -26,9 +37,19 @@ const ChatWindow = ({ userId, otherUser }) => {
   } = useChatStore()
   const { startTyping, stopTyping, presence, queryPresence, mergePresence } = useSocketStore()
   const { clearConversation } = useChatStore()
+  const startCall = useCallStore((state) => state.start)
+  const inCall = useCallStore((state) => Boolean(state.call))
   const navigate = useNavigate()
 
   const [text, setText] = useState('')
+  const [replyTo, setReplyTo] = useState(null)
+  const [jumping, setJumping] = useState(false)
+  const [jumpTarget, setJumpTarget] = useState(null)
+  const [highlight, setHighlight] = useState(null)
+  const inputRef = useRef(null)
+  const tapRef = useRef(null)
+  const jumpRef = useRef(null)
+  const highlightTimer = useRef(null)
   const [isTyping, setIsTyping] = useState(false)
   const [lightbox, setLightbox] = useState(null)
   const [confirmClear, setConfirmClear] = useState(false)
@@ -54,8 +75,17 @@ const ChatWindow = ({ userId, otherUser }) => {
   useEffect(() => {
     setActiveThread(userId)
     setText('')
+    setReplyTo(null)
+    setJumping(false)
+    setJumpTarget(null)
+    setHighlight(null)
     fetchMessages(userId)
-    return () => setActiveThread(null)
+    return () => {
+      jumpRef.current = null
+      clearTimeout(highlightTimer.current)
+      clearTimeout(typingTimeoutRef.current)
+      setActiveThread(null)
+    }
   }, [userId])
 
   // Ask the server who is online right now (the socket also pushes changes).
@@ -69,7 +99,7 @@ const ChatWindow = ({ userId, otherUser }) => {
   // Keep the view pinned to the newest message
   useEffect(() => {
     const list = listRef.current
-    if (!list) return
+    if (!list || jumpRef.current || jumpTarget) return
     const distanceFromBottom = list.scrollHeight - list.scrollTop - list.clientHeight
     if (distanceFromBottom < 220) {
       bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -103,7 +133,7 @@ const ChatWindow = ({ userId, otherUser }) => {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           const node = listRef.current
-          if (node && atBottomRef.current) node.scrollTop = node.scrollHeight
+          if (node && atBottomRef.current && !jumpRef.current) node.scrollTop = node.scrollHeight
         })
       })
     }
@@ -126,7 +156,7 @@ const ChatWindow = ({ userId, otherUser }) => {
 
   /** A photo just took up space: follow it if the reader is at the bottom. */
   const keepAtBottomAfterLoad = () => {
-    if (!atBottomRef.current) return
+    if (!atBottomRef.current || jumpRef.current) return
     const list = listRef.current
     if (list) requestAnimationFrame(() => { list.scrollTop = list.scrollHeight })
   }
@@ -141,6 +171,69 @@ const ChatWindow = ({ userId, otherUser }) => {
     document.addEventListener('visibilitychange', markRead)
     return () => document.removeEventListener('visibilitychange', markRead)
   }, [userId, threadMessages.length])
+
+  // If either participant clears the chat, discard a draft pointing into it.
+  useEffect(() => {
+    if (!threadMessages.length && !loadingThread) setReplyTo(null)
+  }, [threadMessages.length, loadingThread])
+
+  const replyToMessage = (message) => {
+    if (message.pending || message.failed) return
+    setReplyTo(makeQuote(message))
+    inputRef.current?.focus()
+  }
+
+  const onMessageTap = (event, message) => {
+    if (event.pointerType !== 'touch' || event.target.closest('button, a')) return
+    const last = tapRef.current
+    const now = Date.now()
+    if (last?.id === message.id && now - last.time < 330 &&
+        Math.hypot(last.x - event.clientX, last.y - event.clientY) < 30) {
+      tapRef.current = null
+      replyToMessage(message)
+    } else tapRef.current = { id: message.id, time: now, x: event.clientX, y: event.clientY }
+  }
+
+  const jumpTo = async (id) => {
+    if (jumpRef.current) return
+    const request = { id }
+    jumpRef.current = request
+    atBottomRef.current = false
+    setJumping(true)
+    try {
+      while (jumpRef.current === request) {
+        const state = useChatStore.getState()
+        if (state.activeUserId !== userId) break
+        const list = state.messages[userId] || []
+        if (list.some((msg) => msg.id === id)) {
+          setJumpTarget(id)
+          return
+        }
+        if (!state.hasMore[userId] || !(await loadOlderMessages(userId, 100))) break
+        if (useChatStore.getState().messages[userId]?.[0]?.id === list[0]?.id) break
+      }
+      if (jumpRef.current === request) toast.error('Could not find the original message.')
+    } finally {
+      if (jumpRef.current === request) {
+        jumpRef.current = null
+        setJumping(false)
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!jumpTarget) return
+    const node = listRef.current?.querySelector(`[data-message-id="${CSS.escape(jumpTarget)}"]`)
+    if (node) {
+      atBottomRef.current = false
+      node.scrollIntoView({ block: 'center', behavior: 'instant' })
+      node.focus({ preventScroll: true })
+      clearTimeout(highlightTimer.current)
+      setHighlight(jumpTarget)
+      highlightTimer.current = setTimeout(() => setHighlight(null), 1800)
+    }
+    setJumpTarget(null)
+  }, [jumpTarget])
 
   const handleInput = (e) => {
     setText(e.target.value)
@@ -159,7 +252,8 @@ const ChatWindow = ({ userId, otherUser }) => {
     e?.preventDefault?.()
     const trimmed = text.trim()
     if (!trimmed) return
-    sendMessage(userId, { text: trimmed })
+    sendMessage(userId, { text: trimmed, replyTo })
+    setReplyTo(null)
     setText('')
     clearTimeout(typingTimeoutRef.current)
     setIsTyping(false)
@@ -178,9 +272,11 @@ const ChatWindow = ({ userId, otherUser }) => {
         return
       }
       const prepared = await prepareImage(file)
-      sendImage(userId, prepared)
+      if (useChatStore.getState().activeUserId !== userId) return
+      sendImage(userId, prepared, replyTo)
+      setReplyTo((current) => current?.id === replyTo?.id ? null : current)
     },
-    [userId, sendImage]
+    [userId, sendImage, replyTo]
   )
 
   const handleFilePick = (e) => {
@@ -255,11 +351,21 @@ const ChatWindow = ({ userId, otherUser }) => {
             </div>
             <button
               type="button"
+              onClick={() => startCall({ ...otherUser, id: userId })}
+              disabled={inCall}
+              aria-label="Start video call"
+              title="Start video call"
+              className="ml-auto shrink-0 p-2 rounded-xl text-gray-300 hover:text-white hover:bg-surface-elevated disabled:opacity-40"
+            >
+              <Video size={19} />
+            </button>
+            <button
+              type="button"
               onClick={() => setConfirmClear(true)}
               title="Clear chat"
               aria-label="Clear chat"
               data-testid="clear-chat"
-              className="ml-auto p-2 rounded-xl text-gray-500 hover:text-red-400 hover:bg-surface-elevated transition-colors"
+              className="shrink-0 p-2 rounded-xl text-gray-500 hover:text-red-400 hover:bg-surface-elevated transition-colors"
             >
               <Trash2 size={17} />
             </button>
@@ -284,7 +390,7 @@ const ChatWindow = ({ userId, otherUser }) => {
             <button
               type="button"
               onClick={() => loadOlderMessages(userId)}
-              disabled={loadingMore}
+              disabled={loadingMore || jumping}
               className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white px-3 py-1.5 rounded-lg hover:bg-surface-elevated transition-colors"
             >
               {loadingMore ? <Loader2 size={13} className="animate-spin" /> : <ChevronUp size={13} />}
@@ -311,11 +417,27 @@ const ChatWindow = ({ userId, otherUser }) => {
         {threadMessages.map((msg) => {
           const isMe = msg.sender.id === user?.id
           const isImageOnly = Boolean(msg.imageUrl && !msg.text)
+          const emojiCount = !msg.imageUrl && msg.text ? emojiOnlyCount(msg.text) : 0
           return (
             <div
               key={msg.id}
-              className={`flex flex-col gap-1 min-w-0 ${isMe ? 'items-end' : 'items-start'}`}
+              data-message-id={msg.id}
+              data-highlighted={highlight === msg.id || undefined}
+              tabIndex={-1}
+              onDoubleClick={(event) => { if (!event.target.closest('button, a')) replyToMessage(msg) }}
+              onPointerUp={(event) => onMessageTap(event, msg)}
+              className={`flex flex-col gap-1 min-w-0 touch-manipulation rounded-xl ${highlight === msg.id ? 'bg-brand-500/20 ring-1 ring-brand-500' : ''} ${isMe ? 'items-end' : 'items-start'}`}
             >
+              {msg.isReply && (msg.replyTo ? (
+                <button
+                  type="button" onClick={() => jumpTo(msg.replyTo.id)} disabled={jumping || loadingMore}
+                  className="max-w-[75%] min-w-0 text-left rounded-lg border-l-2 border-brand-500 bg-surface-elevated px-2 py-1 text-xs text-gray-300 hover:text-white"
+                  title="Jump to original message"
+                >
+                  <span className="block truncate font-semibold">{msg.replyTo.sender.username}</span>
+                  <span className="block truncate">{quoteText(msg.replyTo)}</span>
+                </button>
+              ) : <p className="rounded-lg bg-surface-elevated px-2 py-1 text-xs text-gray-400">Original message unavailable</p>)}
               <div className={`flex items-end gap-2 max-w-full min-w-0 ${isMe ? 'flex-row-reverse' : ''}`}>
                 {!isMe && (
                   <Avatar src={msg.sender.avatar} username={msg.sender.username} size="xs" />
@@ -348,6 +470,13 @@ const ChatWindow = ({ userId, otherUser }) => {
                       </div>
                     )}
                   </div>
+                ) : emojiCount ? (
+                  <p
+                    data-testid="emoji-message"
+                    className={`emoji-message min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] leading-tight ${
+                      emojiCount === 1 ? 'text-5xl' : emojiCount <= 3 ? 'text-4xl' : 'text-2xl'
+                    } ${msg.pending ? 'opacity-70' : ''}`}
+                  >{msg.text}</p>
                 ) : (
                   <div
                     className={`msg-bubble ${
@@ -392,9 +521,16 @@ const ChatWindow = ({ userId, otherUser }) => {
                     </p>
                   </div>
                 )}
+                {!msg.pending && !msg.failed && (
+                  <button type="button" aria-label="Reply to message" title="Reply to message"
+                    onClick={() => replyToMessage(msg)}
+                    className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface-elevated">
+                    <Reply size={16} />
+                  </button>
+                )}
               </div>
 
-              {isImageOnly && (
+              {(isImageOnly || emojiCount > 0) && (
                 <p className="text-xs text-gray-500 px-1">
                   {formatDistanceToNow(msg.createdAt)}
                 </p>
@@ -431,6 +567,17 @@ const ChatWindow = ({ userId, otherUser }) => {
       </div>
 
       {/* Input */}
+      {replyTo && (
+        <div data-testid="reply-draft" className="shrink-0 min-w-0 flex items-center justify-between gap-2 px-4 py-2 bg-surface-elevated border-t border-surface-border">
+          <div className="min-w-0 text-xs text-gray-300 border-l-2 border-brand-500 pl-2">
+            <p className="font-semibold truncate">Replying to {replyTo.sender.username}</p>
+            <p className="truncate">{quoteText(replyTo)}</p>
+          </div>
+          <button type="button" aria-label="Cancel reply" onClick={() => setReplyTo(null)} className="p-2 shrink-0 text-gray-400 hover:text-white">
+            <X size={16} />
+          </button>
+        </div>
+      )}
       <form
         onSubmit={handleSend}
         data-testid="composer"
@@ -452,6 +599,7 @@ const ChatWindow = ({ userId, otherUser }) => {
           <ImagePlus size={19} />
         </button>
         <input
+          ref={inputRef}
           type="text"
           placeholder="Message…"
           value={text}
