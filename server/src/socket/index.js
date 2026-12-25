@@ -83,6 +83,11 @@ export const initSocket = (io) => {
     console.log(`[SOCKET] ${username} connected (${socket.id}), sockets=${socketCount}`)
 
     attachCalls(socket)
+    socket.on('chat:view', (payload) => {
+      const partnerId = payload?.partnerId
+      socket.data.viewingThread = typeof partnerId === 'string' && /^[\w-]{1,64}$/.test(partnerId) && partnerId !== userId
+        ? partnerId : null
+    })
 
     conversationPartnersOf(userId)
       .then((partners) => socket.emit('presence:state', Object.fromEntries(partners.map((id) => [id, presenceOf(id)]))))
