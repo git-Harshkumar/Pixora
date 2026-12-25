@@ -108,6 +108,15 @@ model Message {
   // a redeploy. One message has at most one image.
   image Image?
 
+  // Keep the reply marker when its parent disappears, but do not retain the
+  // deleted message's text, sender, or photo on the reply row.
+  isReply   Boolean   @default(false)
+  replyToId String?
+  replyTo   Message?  @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[] @relation("MessageReplies")
+
+  @@index([replyToId])
+
   @@index([senderId, receiverId, createdAt])
   @@index([receiverId, read])
 }
