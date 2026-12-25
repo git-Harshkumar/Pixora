@@ -129,25 +129,25 @@ export const withReplyPreview = (message) => {
   }
 }
 
-export const userRoomSize = (io, userId) =>
-  io?.sockets?.adapter?.rooms?.get(userId)?.size || 0
+// Do not suppress phone notifications just because a tab is connected on a
+// different page. Only an active, focused view of this sender's thread counts.
+const viewingThread = (io, recipientId, senderId) => {
+  const room = io?.sockets?.adapter?.rooms?.get(recipientId)
+  return !!room && [...room].some((id) => io.sockets.sockets.get(id)?.data.viewingThread === senderId)
+}
 
-/**
- * Push a freshly stored message to both sides and notify an offline receiver.
- */
-export const deliverMessage = async (io, message) => {
+export const deliverMessage = (io, message) => {
   io?.to(message.receiver.id).emit('message:receive', { message })
   io?.to(message.sender.id).emit('message:sent', { message })
 
-  const receiverOnline = userRoomSize(io, message.receiver.id) > 0
-  if (!receiverOnline) {
-    await sendPushToUser(message.receiver.id, {
+  if (!viewingThread(io, message.receiver.id, message.sender.id)) {
+    const preview = [...(message.text || 'Sent you a photo')].slice(0, 160).join('')
+    // Push provider outages do not delay a saved message's socket / HTTP ACK.
+    void sendPushToUser(message.receiver.id, {
       title: message.sender.username,
-      body: message.text ? message.text : 'Sent you a photo',
+      body: preview,
       url: `/messages/${message.sender.id}`,
       tag: `dm-${message.sender.id}`,
-    })
+    }).catch((err) => console.error('[PUSH delivery]', err.message))
   }
-
-  return { receiverOnline }
 }
