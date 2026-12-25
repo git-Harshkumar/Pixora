@@ -1,3 +1,4 @@
+import { createCallHandler } from './calls.js'
 import { verifyToken } from '../utils/jwt.js'
 import prisma from '../lib/prisma.js'
 import {
@@ -37,6 +38,13 @@ const broadcastPresence = async (io, userId, payload) => {
  * @param {import('socket.io').Server} io
  */
 export const initSocket = (io) => {
+  const attachCalls = createCallHandler(io, async (senderId, receiverId) => Boolean(
+    await prisma.message.findFirst({
+      // The recipient must have participated; an unsolicited DM cannot unlock ringing.
+      where: { senderId: receiverId, receiverId: senderId },
+      select: { id: true },
+    })
+  ))
   // ── JWT Auth Middleware ──────────────────────────────────────────────────────
   io.use(async (socket, next) => {
     try {
@@ -62,7 +70,7 @@ export const initSocket = (io) => {
   })
 
   // ── Connection Handler ───────────────────────────────────────────────────────
-  io.on('connection', async (socket) => {
+  io.on('connection', (socket) => {
     const { id: userId, username } = socket.user
 
     // Join personal room so others can address this user by ID
@@ -74,16 +82,12 @@ export const initSocket = (io) => {
     const socketCount = addSocket(userId, socket.id)
     console.log(`[SOCKET] ${username} connected (${socket.id}), sockets=${socketCount}`)
 
-    try {
-      const partners = await conversationPartnersOf(userId)
-      socket.emit('presence:state', Object.fromEntries(partners.map((id) => [id, presenceOf(id)])))
-    } catch (err) {
-      console.error('[SOCKET presence state]', err.message)
-    }
+    attachCalls(socket)
 
-    if (socketCount === 1) {
-      broadcastPresence(io, userId, { userId, ...presenceOf(userId) })
-    }
+    conversationPartnersOf(userId)
+      .then((partners) => socket.emit('presence:state', Object.fromEntries(partners.map((id) => [id, presenceOf(id)]))))
+      .catch((err) => console.error('[SOCKET presence state]', err.message))
+    if (socketCount === 1) broadcastPresence(io, userId, { userId, ...presenceOf(userId) })
 
     // Ask for the current state of a set of users (thread header on open).
     socket.on('presence:query', (ids, ack) => {
@@ -121,6 +125,7 @@ export const initSocket = (io) => {
           text: normalized.text,
           imageUrl: normalized.imageUrl,
           imageId: normalized.imageId,
+          replyToId: normalized.replyToId,
         })
 
         await deliverMessage(io, message)
