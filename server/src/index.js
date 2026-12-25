@@ -12,6 +12,7 @@ import userRoutes from './routes/users.js'
 import postRoutes from './routes/posts.js'
 import messageRoutes from './routes/messages.js'
 import pushRoutes from './routes/push.js'
+import callRoutes from './routes/calls.js'
 import { initSocket } from './socket/index.js'
 import { initPush } from './utils/push.js'
 import { UPLOAD_DIR } from './utils/storage.js'
@@ -79,6 +80,7 @@ app.use('/api/users', userRoutes)
 app.use('/api/posts', postRoutes)
 app.use('/api/messages', messageRoutes)
 app.use('/api/push', pushRoutes)
+app.use('/api/calls', callRoutes)
 
 // Locally stored images (used when Cloudinary is not configured)
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }))
