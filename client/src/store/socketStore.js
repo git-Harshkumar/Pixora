@@ -84,14 +84,14 @@ export const useSocketStore = create((set, get) => ({
 
   disconnect: () => {
     get().socket?.disconnect()
-    set({ socket: null, connected: false })
+    set({ socket: null, connected: false, presence: {} })
   },
 
   /**
    * Send a message. Uses the socket (with an ack) while connected and falls back
    * to HTTP when there is no live connection, so a send is never silently lost.
    */
-  sendMessage: async ({ receiverId, text, imageUrl, tempId }) => {
+  sendMessage: async ({ receiverId, text, imageUrl, replyToId, tempId }) => {
     const socket = get().socket
 
     if (socket?.connected) {
@@ -99,7 +99,7 @@ export const useSocketStore = create((set, get) => ({
         const response = await new Promise((resolve, reject) => {
           socket.timeout(ACK_TIMEOUT_MS).emit(
             'message:send',
-            { receiverId, text, imageUrl, tempId },
+            { receiverId, text, imageUrl, replyToId, tempId },
             (err, res) => {
               if (err) return reject(new Error('Message timed out'))
               if (!res?.ok) return reject(new Error(res?.error || 'Could not send message'))
@@ -115,7 +115,7 @@ export const useSocketStore = create((set, get) => ({
       }
     }
 
-    const { data } = await api.post('/messages', { receiverId, text, imageUrl })
+    const { data } = await api.post('/messages', { receiverId, text, imageUrl, replyToId })
     return data.data.message
   },
 

@@ -15,7 +15,6 @@ export const useAuthStore = create(
         try {
           const { data } = await api.post('/auth/login', { email, password })
           set({ user: data.data.user, token: data.data.token, isLoading: false })
-          api.defaults.headers.common['Authorization'] = `Bearer ${data.data.token}`
           return { success: true }
         } catch (err) {
           const msg = err.response?.data?.message || 'Login failed'
@@ -29,7 +28,6 @@ export const useAuthStore = create(
         try {
           const { data } = await api.post('/auth/register', { username, email, password })
           set({ user: data.data.user, token: data.data.token, isLoading: false })
-          api.defaults.headers.common['Authorization'] = `Bearer ${data.data.token}`
           return { success: true }
         } catch (err) {
           const msg = err.response?.data?.message || 'Registration failed'
@@ -39,8 +37,8 @@ export const useAuthStore = create(
       },
 
       logout: () => {
-        set({ user: null, token: null })
-        delete api.defaults.headers.common['Authorization']
+        set({ user: null, token: null, error: null, isLoading: false })
+        localStorage.removeItem('pixora-auth')
       },
 
       updateProfile: (updatedUser) => {
@@ -49,7 +47,6 @@ export const useAuthStore = create(
 
       setToken: (token) => {
         set({ token })
-        if (token) api.defaults.headers.common['Authorization'] = `Bearer ${token}`
       },
     }),
     {

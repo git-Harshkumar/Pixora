@@ -76,24 +76,30 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  loadOlderMessages: async (userId) => {
+  loadOlderMessages: async (userId, limit = THREAD_PAGE) => {
     const state = get()
+    const token = useAuthStore.getState().token
     const list = state.messages[userId] || []
     if (!list.length || !state.hasMore[userId] || state.loadingMore) return
 
     set({ loadingMore: true })
     try {
       const { data } = await api.get(`/messages/${userId}`, {
-        params: { before: list[0].id, limit: THREAD_PAGE },
+        params: { before: list[0].id, limit },
       })
+      if (useAuthStore.getState().token !== token || !(get().messages[userId] || []).some((m) => m.id === list[0].id)) {
+        if (useAuthStore.getState().token === token) set({ loadingMore: false })
+        return false
+      }
       set((s) => ({
         messages: {
           ...s.messages,
-          [userId]: sortMessages([...data.data.messages, ...(s.messages[userId] || [])]),
+          [userId]: sortMessages([...new Map([...data.data.messages, ...(s.messages[userId] || [])].map((message) => [message.id, message])).values()]),
         },
         hasMore: { ...s.hasMore, [userId]: data.data.hasMore },
         loadingMore: false,
       }))
+      return data.data.messages.length > 0
     } catch (err) {
       console.error('loadOlderMessages error', err)
       set({ loadingMore: false })
@@ -122,7 +128,7 @@ export const useChatStore = create((set, get) => ({
     const isOpen = get().activeUserId === partner.id
 
     set((state) => {
-      const existing = state.messages[partner.id]
+      const existing = state.messages[partner.id] || (isOpen ? [] : null)
       let messages = state.messages
       if (existing && !existing.some((m) => m.id === message.id)) {
         messages = {
@@ -145,6 +151,7 @@ export const useChatStore = create((set, get) => ({
 
   /** The server confirmed a message we sent (replaces the optimistic copy). */
   confirmSent: (message, tempId) => {
+    if (useAuthStore.getState().user?.id !== message.sender.id) return
     const partner = message.receiver
     set((state) => {
       const list = state.messages[partner.id] || []
@@ -253,7 +260,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   /** Send a text message optimistically, with retry on failure. */
-  sendMessage: async (partnerId, { text, imageUrl } = {}) => {
+  sendMessage: async (partnerId, { text, imageUrl, replyTo } = {}) => {
     const me = useAuthStore.getState().user
     if (!me?.id || !partnerId) return null
 
@@ -268,7 +275,9 @@ export const useChatStore = create((set, get) => ({
       pending: true,
       sender: { id: me.id, username: me.username, avatar: me.avatar },
       receiver: { id: partnerId },
-      _payload: { text, imageUrl },
+      isReply: Boolean(replyTo),
+      replyTo,
+      _payload: { text, imageUrl, replyToId: replyTo?.id },
     })
 
     try {
@@ -276,6 +285,7 @@ export const useChatStore = create((set, get) => ({
         receiverId: partnerId,
         text,
         imageUrl,
+        replyToId: replyTo?.id,
         tempId,
       })
       get().confirmSent(message, tempId)
@@ -291,7 +301,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   /** Upload an image and send it as a message, with progress and retry. */
-  sendImage: async (partnerId, file) => {
+  sendImage: async (partnerId, file, replyTo) => {
     const me = useAuthStore.getState().user
     if (!me?.id || !partnerId || !file) return null
 
@@ -311,10 +321,12 @@ export const useChatStore = create((set, get) => ({
       progress: 0,
       sender: { id: me.id, username: me.username, avatar: me.avatar },
       receiver: { id: partnerId },
-      _payload: { file },
+      isReply: Boolean(replyTo),
+      replyTo,
+      _payload: { file, replyToId: replyTo?.id },
     })
 
-    return get()._uploadAndSend(partnerId, tempId, file)
+    return get()._uploadAndSend(partnerId, tempId, file, replyTo?.id)
   },
 
   retryMessage: async (partnerId, tempId) => {
@@ -328,7 +340,7 @@ export const useChatStore = create((set, get) => ({
     })
 
     if (message._payload.file) {
-      return get()._uploadAndSend(partnerId, tempId, message._payload.file)
+      return get()._uploadAndSend(partnerId, tempId, message._payload.file, message._payload.replyToId)
     }
 
     try {
@@ -336,6 +348,7 @@ export const useChatStore = create((set, get) => ({
         receiverId: partnerId,
         text: message._payload.text,
         imageUrl: message._payload.imageUrl,
+        replyToId: message._payload.replyToId,
         tempId,
       })
       get().confirmSent(sent, tempId)
@@ -350,7 +363,7 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  _uploadAndSend: async (partnerId, tempId, file) => {
+  _uploadAndSend: async (partnerId, tempId, file, replyToId) => {
     try {
       const form = new FormData()
       form.append('image', file)
@@ -368,6 +381,7 @@ export const useChatStore = create((set, get) => ({
       const message = await useSocketStore.getState().sendMessage({
         receiverId: partnerId,
         imageUrl: data.data.url,
+        replyToId,
         tempId,
       })
       get().confirmSent(message, tempId)
