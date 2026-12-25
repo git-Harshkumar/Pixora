@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import toast from 'react-hot-toast'
 import { useSocketStore } from './socketStore'
+import { describeConnectionFailure, loadIceConfig } from '../lib/ice'
 
-const iceServers = [{ urls: 'stun:stun.cloudflare.com:3478' }]
 const reasons = {
   declined: 'Video call declined.',
   unanswered: 'No answer.',
@@ -86,11 +86,21 @@ const openMedia = async (current) => {
 
 const forward = (current, signal) => emit(current.socket, 'call:signal', { id: current.id, ...signal })
 
-const openPeerConnection = (current) => {
-  const pc = new RTCPeerConnection({ iceServers })
+const openPeerConnection = async (current) => {
+  const config = await loadIceConfig()
+  if (session !== current) return null
+  current.relayAvailable = config.relay
+  current.relayError = config.relayError === true
+  current.localRelay = false
+  current.remoteRelay = false
+  const pc = new RTCPeerConnection({ iceServers: config.iceServers })
   current.pc = pc
   pc.onicecandidate = ({ candidate }) => {
-    if (candidate && session === current) forward(current, { type: 'ice', candidate: candidate.toJSON() })
+    if (!candidate) return
+    // A relay candidate means a relay path existed to try; none at all means
+    // the network blocked the call before it could be routed.
+    if (/ typ relay/.test(candidate.candidate)) current.localRelay = true
+    if (session === current) forward(current, { type: 'ice', candidate: candidate.toJSON() })
   }
   pc.ontrack = ({ streams }) => {
     if (session === current && streams[0]) useCallStore.setState({ remote: streams[0] })
@@ -105,7 +115,7 @@ const openPeerConnection = (current) => {
       setPhase(current, 'reconnecting')
       current.dropTimer = setTimeout(() => finish(current, reasons.disconnected, true, true), 7000)
     } else if (pc.connectionState === 'failed') {
-      finish(current, reasons.failed, true, true)
+      finish(current, describeConnectionFailure(current), true, true)
     }
   }
   current.local.getTracks().forEach((track) => pc.addTrack(track, current.local))
@@ -139,7 +149,7 @@ export const useCallStore = create(() => ({
     setPhase(current, 'answering')
     try {
       if (!(await openMedia(current))) return
-      openPeerConnection(current)
+      if (!(await openPeerConnection(current))) return
     } catch (err) {
       finish(current, err.message, true, true)
       return
@@ -181,13 +191,14 @@ export const bindCallSocket = (socket) => {
     try {
       current.accepted = true
       setPhase(current, 'connecting')
-      const pc = openPeerConnection(current)
+      const pc = await openPeerConnection(current)
+      if (!pc) return
       const offer = await pc.createOffer()
       if (session !== current) return
       await pc.setLocalDescription(offer)
       if (session === current) forward(current, { type: 'offer', sdp: pc.localDescription.sdp })
     } catch {
-      finish(current, reasons.failed, true, true)
+      finish(current, describeConnectionFailure(current), true, true)
     }
   }
   const onSignal = ({ id, type, sdp, candidate }) => {
@@ -197,6 +208,7 @@ export const bindCallSocket = (socket) => {
     current.chain = current.chain.then(async () => {
       if (session !== current) return
       if (type === 'ice') {
+        if (/ typ relay/.test(candidate?.candidate || '')) current.remoteRelay = true
         if (!pc.remoteDescription) current.ice.push(candidate)
         else await pc.addIceCandidate(candidate)
         return
@@ -207,7 +219,7 @@ export const bindCallSocket = (socket) => {
         await pc.setLocalDescription(await pc.createAnswer())
         if (session === current) forward(current, { type: 'answer', sdp: pc.localDescription.sdp })
       }
-    }).catch(() => finish(current, reasons.failed, true, true))
+    }).catch(() => finish(current, describeConnectionFailure(current), true, true))
   }
   const onEnded = ({ id, reason }) => {
     const current = get(id)
