@@ -32,6 +32,9 @@ export const enablePush = async () => {
   if (!pushSupported()) {
     throw new Error('This browser does not support notifications')
   }
+  if (!window.isSecureContext) {
+    throw new Error('Notifications need HTTPS (or localhost). This page is not a secure context.')
+  }
 
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') {
@@ -46,15 +49,52 @@ export const enablePush = async () => {
   await navigator.serviceWorker.ready
 
   const { data } = await api.get('/push/public-key')
-  const publicKey = data.data.publicKey
+  const publicKey = data?.data?.publicKey
+  if (!publicKey) {
+    throw new Error('The server has no notification key configured')
+  }
 
-  const existing = await registration.pushManager.getSubscription()
-  const subscription =
-    existing ||
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
-    }))
+  const applicationServerKey = urlBase64ToUint8Array(publicKey)
+  // A VAPID public key is one uncompressed P-256 point: 65 bytes starting 0x04.
+  // Anything else makes Chrome fail the subscribe with a bare "push service
+  // error", so say what is actually wrong instead.
+  if (applicationServerKey.length !== 65 || applicationServerKey[0] !== 0x04) {
+    throw new Error(
+      `The server sent an invalid notification key (${applicationServerKey.length} bytes, expected 65)`
+    )
+  }
+
+  // A subscription made with a different key cannot be used by this server, and
+  // Chrome refuses to make a second one: it fails with "push service error".
+  // Drop the stale subscription and make a fresh one.
+  let existing = await registration.pushManager.getSubscription()
+  if (existing) {
+    const current = existing.options?.applicationServerKey
+    const sameKey =
+      current &&
+      current.byteLength === applicationServerKey.length &&
+      new Uint8Array(current).every((byte, i) => byte === applicationServerKey[i])
+    if (!sameKey) {
+      await existing.unsubscribe().catch(() => {})
+      existing = null
+    }
+  }
+
+  let subscription = existing
+  if (!subscription) {
+    try {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      })
+    } catch (err) {
+      throw new Error(
+        err?.name === 'AbortError' || /push service/i.test(err?.message || '')
+          ? 'The browser could not reach its push service. Check that this browser is allowed to use push notifications (Chrome needs Google push services enabled) and try again.'
+          : err?.message || 'Could not subscribe to notifications'
+      )
+    }
+  }
 
   await api.post('/push/subscribe', subscription.toJSON())
   return 'subscribed'

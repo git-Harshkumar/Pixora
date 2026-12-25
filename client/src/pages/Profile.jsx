@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams, Link, useNavigate } from 'react-router-dom'
 import { Grid, Settings, Loader2, X, Check, Trash2,LogOut } from 'lucide-react'
 import api from '../lib/api'
 import Navbar from '../components/Navbar'
@@ -14,6 +14,7 @@ import toast from 'react-hot-toast'
 const Profile = () => {
   const { user, logout } = useAuthStore()
   const { username } = useParams()
+  const navigate = useNavigate()
   const { user: currentUser, updateProfile } = useAuthStore()
   const { fetchFeed } = usePostStore()
   const [profile, setProfile] = useState(null)
