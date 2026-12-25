@@ -5,6 +5,32 @@ import {
   deliverMessage,
   normalizeMessageInput,
 } from '../lib/messages.js'
+import { addSocket, presenceOf, removeSocket } from '../lib/presence.js'
+
+/**
+ * Everyone who has ever exchanged a message with this user. Presence is only
+ * shared with those people (and the user's own other tabs), not broadcast to
+ * the whole app.
+ */
+const conversationPartnersOf = async (userId) => {
+  const rows = await prisma.$queryRaw`
+    SELECT DISTINCT
+      CASE WHEN "senderId" = ${userId} THEN "receiverId" ELSE "senderId" END AS partner
+    FROM "Message"
+    WHERE "senderId" = ${userId} OR "receiverId" = ${userId}
+  `
+  return rows.map((row) => row.partner).filter((id) => id && id !== userId)
+}
+
+const broadcastPresence = async (io, userId, payload) => {
+  try {
+    const partners = await conversationPartnersOf(userId)
+    for (const partner of partners) io.to(partner).emit('presence:update', payload)
+  } catch (err) {
+    console.error('[SOCKET presence]', err.message)
+  }
+  io.to(userId).emit('presence:update', payload)
+}
 
 /**
  * Initialise Socket.IO handlers on a given `io` instance.
@@ -36,12 +62,36 @@ export const initSocket = (io) => {
   })
 
   // ── Connection Handler ───────────────────────────────────────────────────────
-  io.on('connection', (socket) => {
+  io.on('connection', async (socket) => {
     const { id: userId, username } = socket.user
 
     // Join personal room so others can address this user by ID
     socket.join(userId)
-    console.log(`[SOCKET] ${username} connected (${socket.id})`)
+
+    // ── presence ───────────────────────────────────────────────────────────────
+    // A user is online while at least one socket of theirs is connected. Tell
+    // the people they talk to (and their own other tabs) about the change.
+    const socketCount = addSocket(userId, socket.id)
+    console.log(`[SOCKET] ${username} connected (${socket.id}), sockets=${socketCount}`)
+
+    try {
+      const partners = await conversationPartnersOf(userId)
+      socket.emit('presence:state', Object.fromEntries(partners.map((id) => [id, presenceOf(id)])))
+    } catch (err) {
+      console.error('[SOCKET presence state]', err.message)
+    }
+
+    if (socketCount === 1) {
+      broadcastPresence(io, userId, { userId, ...presenceOf(userId) })
+    }
+
+    // Ask for the current state of a set of users (thread header on open).
+    socket.on('presence:query', (ids, ack) => {
+      const list = Array.isArray(ids) ? ids.slice(0, 200).filter((id) => typeof id === 'string') : []
+      const state = Object.fromEntries(list.map((id) => [id, presenceOf(id)]))
+      if (typeof ack === 'function') ack(state)
+      else socket.emit('presence:state', state)
+    })
 
     // ── message:send ───────────────────────────────────────────────────────────
     // Ack shape: { ok: true, message, tempId } | { ok: false, error }
@@ -70,6 +120,7 @@ export const initSocket = (io) => {
           receiverId,
           text: normalized.text,
           imageUrl: normalized.imageUrl,
+          imageId: normalized.imageId,
         })
 
         await deliverMessage(io, message)
@@ -77,7 +128,7 @@ export const initSocket = (io) => {
         return respond({ ok: true, message, tempId })
       } catch (err) {
         console.error('[SOCKET message:send]', err)
-        return respond({ ok: false, error: 'Could not send message' })
+        return respond({ ok: false, error: err.message || 'Could not send message' })
       }
     })
 
@@ -102,8 +153,15 @@ export const initSocket = (io) => {
     })
 
     // ── disconnect ─────────────────────────────────────────────────────────────
-    socket.on('disconnect', () => {
-      console.log(`[SOCKET] ${username} disconnected (${socket.id})`)
+    // Fires on a closed tab, a lost connection, and a crashed browser alike: a
+    // dead peer stops answering the ping, and Socket.IO drops it within its
+    // ping timeout. Only the last socket of a user means "offline".
+    socket.on('disconnect', (reason) => {
+      const remaining = removeSocket(userId, socket.id)
+      console.log(`[SOCKET] ${username} disconnected (${socket.id}) reason=${reason} sockets=${remaining}`)
+      if (remaining === 0) {
+        broadcastPresence(io, userId, { userId, ...presenceOf(userId) })
+      }
     })
   })
 }

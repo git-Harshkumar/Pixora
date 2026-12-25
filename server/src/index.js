@@ -46,6 +46,11 @@ const io = new Server(httpServer, {
     methods: ['GET', 'POST'],
     credentials: true,
   },
+  // Presence is only as good as the connection check behind it: a tab that is
+  // killed or a laptop that goes to sleep stops answering pings, and the socket
+  // is dropped after pingTimeout. Lower these to notice a dead client faster.
+  pingInterval: Number(process.env.SOCKET_PING_INTERVAL) || 25000,
+  pingTimeout: Number(process.env.SOCKET_PING_TIMEOUT) || 20000,
 })
 initSocket(io)
 app.set('io', io)

@@ -3,13 +3,14 @@ import prisma from '../lib/prisma.js'
 import { authenticate } from '../middleware/auth.js'
 import { successResponse, errorResponse } from '../utils/response.js'
 import upload from '../middleware/upload.js'
-import { storeImage } from '../utils/storage.js'
 import {
   MESSAGE_SELECT,
   createMessage,
   deliverMessage,
+  imageUrlFor,
   normalizeMessageInput,
 } from '../lib/messages.js'
+import { presenceOf } from '../lib/presence.js'
 
 const router = express.Router()
 
@@ -25,6 +26,18 @@ const uploadSingle = (field) => (req, res, next) =>
         : err.message || 'Could not read the image'
     return errorResponse(res, message, 400)
   })
+
+// An upload that never became a message is dead weight in the database. Clear
+// those out once in a while (at most every ten minutes per process).
+let lastSweepAt = 0
+const sweepAbandonedUploads = () => {
+  const now = Date.now()
+  if (now - lastSweepAt < 10 * 60 * 1000) return
+  lastSweepAt = now
+  prisma.image
+    .deleteMany({ where: { messageId: null, createdAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } } })
+    .catch((err) => console.error('[MESSAGES SWEEP]', err.message))
+}
 
 const threadWhere = (a, b) => ({
   OR: [
@@ -64,22 +77,63 @@ const relationshipFor = async (viewerId, targetId) => {
 }
 
 // ─── POST /api/messages/upload ────────────────────────────────────────────────
-// Upload an image to attach to a message. Returns the URL to send with it.
+// Store a photo for a message. The bytes go into the database (an Image row),
+// not onto the server's disk, so the photo still exists after a redeploy. The
+// returned URL is what the message carries; the row is linked to the message
+// when that message is sent.
 router.post('/upload', authenticate, uploadSingle('image'), async (req, res) => {
   try {
     if (!req.file) return errorResponse(res, 'Image is required', 400)
 
-    const url = await storeImage(
-      req.file.buffer,
-      req.file.mimetype,
-      'pixora/messages',
-      req
-    )
+    const image = await prisma.image.create({
+      data: {
+        data: req.file.buffer,
+        mimeType: req.file.mimetype,
+        byteSize: req.file.size,
+        uploaderId: req.user.id,
+      },
+      select: { id: true, mimeType: true, byteSize: true },
+    })
 
-    return successResponse(res, { url }, 'Image uploaded', 201)
+    sweepAbandonedUploads()
+
+    return successResponse(
+      res,
+      { url: imageUrlFor(image.id), id: image.id, mimeType: image.mimeType, byteSize: image.byteSize },
+      'Image uploaded',
+      201
+    )
   } catch (err) {
     console.error('[MESSAGES UPLOAD]', err)
     return errorResponse(res, 'Could not upload image', 500)
+  }
+})
+
+// ─── GET /api/messages/images/:imageId ────────────────────────────────────────
+// The photo itself, straight out of the database. Ids are random UUIDs and the
+// bytes never change, so it can be cached forever.
+router.get('/images/:imageId', async (req, res) => {
+  try {
+    const etag = `"img-${req.params.imageId}"`
+    if (req.headers['if-none-match'] === etag) return res.status(304).end()
+
+    const image = await prisma.image.findUnique({
+      where: { id: req.params.imageId },
+      select: { data: true, mimeType: true, byteSize: true },
+    })
+    if (!image) return errorResponse(res, 'Image not found', 404)
+
+    res.set({
+      'Content-Type': image.mimeType,
+      'Content-Length': String(image.byteSize),
+      'Cache-Control': 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+      ETag: etag,
+    })
+    return res.send(Buffer.from(image.data))
+  } catch (err) {
+    console.error('[MESSAGES IMAGE]', err)
+    return errorResponse(res, 'Could not load image', 500)
   }
 })
 
@@ -162,7 +216,7 @@ router.get('/:userId', authenticate, async (req, res) => {
 
     return successResponse(res, {
       messages,
-      otherUser: { ...otherUser, ...relationship },
+      otherUser: { ...otherUser, ...relationship, ...presenceOf(otherUserId) },
       hasMore,
       nextCursor: hasMore ? messages[0]?.id ?? null : null,
       markedRead: readIds.length,
@@ -231,6 +285,7 @@ router.post('/', authenticate, async (req, res) => {
       receiverId,
       text: normalized.text,
       imageUrl: normalized.imageUrl,
+      imageId: normalized.imageId,
     })
 
     await deliverMessage(req.app.get('io'), message)
@@ -238,7 +293,7 @@ router.post('/', authenticate, async (req, res) => {
     return successResponse(res, { message }, 'Message sent', 201)
   } catch (err) {
     console.error('[MESSAGES SEND]', err)
-    return errorResponse(res, 'Could not send message', 500)
+    return errorResponse(res, err.message || 'Could not send message', err.status || 500)
   }
 })
 
@@ -293,7 +348,7 @@ router.get('/', authenticate, async (req, res) => {
       .map((row) => {
         const partner = partnerById.get(row.partner)
         return {
-          user: partner,
+          user: { ...partner, ...presenceOf(partner.id) },
           lastMessage: {
             id: row.id,
             text: row.text,

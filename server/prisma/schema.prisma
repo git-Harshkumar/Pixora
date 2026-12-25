@@ -30,6 +30,7 @@ model User {
   followRequestsSent     FollowRequest[] @relation("followRequester")
   followRequestsReceived FollowRequest[] @relation("followRequestTarget")
   pushSubscriptions      PushSubscription[]
+  uploadedImages         Image[]
 }
 
 model Post {
@@ -103,8 +104,32 @@ model Message {
   receiver   User   @relation("receiver", fields: [receiverId], references: [id], onDelete: Cascade)
   receiverId String
 
+  // Photo bytes live in the database, not on the server's disk, so they survive
+  // a redeploy. One message has at most one image.
+  image Image?
+
   @@index([senderId, receiverId, createdAt])
   @@index([receiverId, read])
+}
+
+// An uploaded photo. The row is created when the bytes arrive and is linked to a
+// message when that message is sent; an unlinked row is an abandoned upload and
+// is cleaned up after a day.
+model Image {
+  id        String   @id @default(uuid())
+  data      Bytes
+  mimeType  String
+  byteSize  Int
+  createdAt DateTime @default(now())
+
+  uploader   User   @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  uploaderId String
+
+  message   Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId String?  @unique
+
+  @@index([createdAt])
+  @@index([uploaderId])
 }
 
 // Browser push subscription (one row per device/browser that opted in).

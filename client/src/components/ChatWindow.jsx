@@ -8,9 +8,12 @@ import { useChatStore } from '../store/chatStore'
 import { useSocketStore } from '../store/socketStore'
 import { useAuthStore } from '../store/authStore'
 import Avatar from './Avatar'
+import PresenceDot from './PresenceDot'
 import TypingIndicator from './TypingIndicator'
+import ImageLightbox from './ImageLightbox'
 import { formatDistanceToNow } from '../utils/time'
 import { prepareImage } from '../lib/image'
+import { mediaUrl } from '../lib/api'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
@@ -21,10 +24,11 @@ const ChatWindow = ({ userId, otherUser }) => {
     fetchMessages, loadOlderMessages, markThreadRead, setActiveThread,
     sendMessage, sendImage, retryMessage,
   } = useChatStore()
-  const { startTyping, stopTyping } = useSocketStore()
+  const { startTyping, stopTyping, presence, queryPresence, mergePresence } = useSocketStore()
 
   const [text, setText] = useState('')
   const [isTyping, setIsTyping] = useState(false)
+  const [lightbox, setLightbox] = useState(null)
   const typingTimeoutRef = useRef(null)
   const listRef = useRef(null)
   const bottomRef = useRef(null)
@@ -34,12 +38,27 @@ const ChatWindow = ({ userId, otherUser }) => {
   const partnerTyping = Boolean(typing[userId])
   const canLoadOlder = Boolean(hasMore[userId])
 
+  // Presence of the other person: from the socket, with the value the thread
+  // response carried as the starting point.
+  const partnerPresence = presence[userId] || {
+    online: Boolean(otherUser?.online),
+    lastSeen: otherUser?.lastSeen || null,
+  }
+
   // Load the thread when it opens
   useEffect(() => {
     setActiveThread(userId)
     setText('')
     fetchMessages(userId)
     return () => setActiveThread(null)
+  }, [userId])
+
+  // Ask the server who is online right now (the socket also pushes changes).
+  useEffect(() => {
+    if (!userId) return
+    queryPresence([userId]).then((state) => {
+      if (state && Object.keys(state).length) mergePresence(state)
+    })
   }, [userId])
 
   // Keep the view pinned to the newest message
@@ -125,10 +144,24 @@ const ChatWindow = ({ userId, otherUser }) => {
     }
   }
 
+  const openLightbox = (message) =>
+    setLightbox({
+      src: mediaUrl(message.localImageUrl || message.imageUrl),
+      alt: message.text || `Photo from ${message.sender.username}`,
+    })
+
   const lastOwnMessage = [...threadMessages].reverse().find((m) => m.sender.id === user?.id)
 
+  const statusText = partnerTyping
+    ? 'typing…'
+    : partnerPresence.online
+    ? 'Online'
+    : partnerPresence.lastSeen
+    ? `Last seen ${formatDistanceToNow(partnerPresence.lastSeen)}`
+    : 'Offline'
+
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-w-0">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-surface-border shrink-0">
         <Link to="/messages" className="md:hidden p-1.5 text-gray-400 hover:text-white">
@@ -136,7 +169,13 @@ const ChatWindow = ({ userId, otherUser }) => {
         </Link>
         {otherUser && (
           <>
-            <Avatar src={otherUser.avatar} username={otherUser.username} size="sm" />
+            <div className="relative shrink-0">
+              <Avatar src={otherUser.avatar} username={otherUser.username} size="sm" />
+              <PresenceDot
+                online={partnerPresence.online}
+                className="absolute -bottom-0.5 -right-0.5"
+              />
+            </div>
             <div className="min-w-0">
               <Link
                 to={`/profile/${otherUser.username}`}
@@ -144,8 +183,14 @@ const ChatWindow = ({ userId, otherUser }) => {
               >
                 {otherUser.username}
               </Link>
-              <p className="text-xs text-gray-500">
-                {partnerTyping ? 'typing…' : otherUser.followsYou ? 'Follows you' : ''}
+              <p
+                className={`text-xs ${
+                  partnerPresence.online && !partnerTyping ? 'text-emerald-400' : 'text-gray-500'
+                }`}
+                data-testid="presence-label"
+              >
+                {statusText}
+                {otherUser.followsYou && !partnerTyping ? ' · Follows you' : ''}
               </p>
             </div>
           </>
@@ -159,7 +204,11 @@ const ChatWindow = ({ userId, otherUser }) => {
       )}
 
       {/* Messages */}
-      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+      <div
+        ref={listRef}
+        data-testid="thread-list"
+        className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 space-y-3"
+      >
         {canLoadOlder && (
           <div className="flex justify-center">
             <button
@@ -195,24 +244,30 @@ const ChatWindow = ({ userId, otherUser }) => {
           return (
             <div
               key={msg.id}
-              className={`flex flex-col gap-1 ${isMe ? 'items-end' : 'items-start'}`}
+              className={`flex flex-col gap-1 min-w-0 ${isMe ? 'items-end' : 'items-start'}`}
             >
-              <div className={`flex items-end gap-2 ${isMe ? 'flex-row-reverse' : ''}`}>
+              <div className={`flex items-end gap-2 max-w-full min-w-0 ${isMe ? 'flex-row-reverse' : ''}`}>
                 {!isMe && (
                   <Avatar src={msg.sender.avatar} username={msg.sender.username} size="xs" />
                 )}
 
                 {isImageOnly ? (
-                  <div className={`relative max-w-[75%] ${msg.pending ? 'opacity-70' : ''}`}>
-                    <a href={msg.localImageUrl ? undefined : msg.imageUrl} target="_blank" rel="noreferrer">
+                  <div className={`relative msg-media ${msg.pending ? 'opacity-70' : ''}`}>
+                    <button
+                      type="button"
+                      onClick={() => openLightbox(msg)}
+                      className="block cursor-zoom-in"
+                      aria-label="Open photo"
+                      data-testid="message-image"
+                    >
                       <img
-                        src={msg.localImageUrl || msg.imageUrl}
+                        src={mediaUrl(msg.localImageUrl || msg.imageUrl)}
                         alt={msg.text || 'Photo'}
                         className={`rounded-2xl max-h-72 w-auto max-w-full object-cover border ${
                           msg.failed ? 'border-red-500/70' : 'border-surface-border'
                         }`}
                       />
-                    </a>
+                    </button>
                     {msg.uploading && (
                       <div className="absolute inset-0 flex items-center justify-center rounded-2xl bg-black/50">
                         <div className="flex items-center gap-2 text-xs text-white">
@@ -224,7 +279,7 @@ const ChatWindow = ({ userId, otherUser }) => {
                   </div>
                 ) : (
                   <div
-                    className={`max-w-[75%] px-3 py-2 rounded-2xl text-sm ${
+                    className={`msg-bubble ${
                       isMe
                         ? 'bg-brand-600 text-white rounded-br-sm'
                         : 'bg-surface-elevated border border-surface-border text-gray-200 rounded-bl-sm'
@@ -234,13 +289,19 @@ const ChatWindow = ({ userId, otherUser }) => {
                   >
                     {msg.imageUrl && (
                       <div className="relative mb-1">
-                        <a href={msg.localImageUrl ? undefined : msg.imageUrl} target="_blank" rel="noreferrer">
+                        <button
+                          type="button"
+                          onClick={() => openLightbox(msg)}
+                          className="block cursor-zoom-in"
+                          aria-label="Open photo"
+                          data-testid="message-image"
+                        >
                           <img
-                            src={msg.localImageUrl || msg.imageUrl}
+                            src={mediaUrl(msg.localImageUrl || msg.imageUrl)}
                             alt={msg.text || 'Photo'}
                             className="rounded-xl max-h-72 w-auto max-w-full object-cover"
                           />
-                        </a>
+                        </button>
                         {msg.uploading && (
                           <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-black/50">
                             <div className="flex items-center gap-2 text-xs text-white">
@@ -252,9 +313,7 @@ const ChatWindow = ({ userId, otherUser }) => {
                       </div>
                     )}
 
-                    {msg.text && (
-                      <p className="leading-relaxed whitespace-pre-wrap break-words">{msg.text}</p>
-                    )}
+                    {msg.text && <p className="msg-text leading-relaxed">{msg.text}</p>}
 
                     <p className={`text-xs mt-1 ${isMe ? 'text-white/60 text-right' : 'text-gray-500'}`}>
                       {formatDistanceToNow(msg.createdAt)}
@@ -322,7 +381,7 @@ const ChatWindow = ({ userId, otherUser }) => {
           value={text}
           onChange={handleInput}
           onPaste={handlePaste}
-          className="input flex-1"
+          className="input flex-1 min-w-0"
         />
         <button
           type="submit"
@@ -332,6 +391,12 @@ const ChatWindow = ({ userId, otherUser }) => {
           <Send size={17} />
         </button>
       </form>
+
+      <ImageLightbox
+        src={lightbox?.src}
+        alt={lightbox?.alt}
+        onClose={() => setLightbox(null)}
+      />
     </div>
   )
 }

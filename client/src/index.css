@@ -74,6 +74,28 @@
     animation: shimmer 1.5s infinite;
   }
 
+  /* A message bubble: as wide as its content, never wider than 75% of the
+     thread, and never pushed past the thread edge by one long word. */
+  .msg-bubble {
+    @apply px-3 py-2 rounded-2xl text-sm min-w-0;
+    width: fit-content;
+    max-width: 75%;
+  }
+
+  .msg-media {
+    @apply min-w-0;
+    max-width: 75%;
+  }
+
+  /* Text wraps at word boundaries. Only a word (or URL) that cannot fit on a
+     line of its own breaks inside the bubble, so it never overflows it. */
+  .msg-text {
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    hyphens: none;
+  }
+
   .glass {
     backdrop-filter: blur(12px);
     background: rgba(17, 17, 24, 0.8);

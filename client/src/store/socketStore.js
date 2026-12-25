@@ -12,6 +12,38 @@ const ACK_TIMEOUT_MS = 12000
 export const useSocketStore = create((set, get) => ({
   socket: null,
   connected: false,
+  // userId -> { online, lastSeen }; fed by the socket, not by polling.
+  presence: {},
+
+  setPresence: ({ userId, online, lastSeen } = {}) => {
+    if (!userId) return
+    set((state) => ({
+      presence: {
+        ...state.presence,
+        [userId]: { online: Boolean(online), lastSeen: lastSeen || null },
+      },
+    }))
+  },
+
+  mergePresence: (state = {}) => {
+    const entries = Object.entries(state).filter(([, value]) => value && typeof value === 'object')
+    if (!entries.length) return
+    set((current) => {
+      const presence = { ...current.presence }
+      for (const [id, value] of entries) {
+        presence[id] = { online: Boolean(value.online), lastSeen: value.lastSeen || null }
+      }
+      return { presence }
+    })
+  },
+
+  /** Ask the server who is online right now (used when a thread opens). */
+  queryPresence: (ids = []) =>
+    new Promise((resolve) => {
+      const socket = get().socket
+      if (!socket?.connected || !ids.length) return resolve({})
+      socket.timeout(4000).emit('presence:query', ids, (err, state) => resolve(err ? {} : state || {}))
+    }),
 
   connect: (token) => {
     const existing = get().socket

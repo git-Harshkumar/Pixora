@@ -2,8 +2,10 @@ import React, { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { MessageCircle, Loader2 } from 'lucide-react'
 import { useChatStore } from '../store/chatStore'
+import { useSocketStore } from '../store/socketStore'
 import { useAuthStore } from '../store/authStore'
 import Avatar from './Avatar'
+import PresenceDot from './PresenceDot'
 import { formatDistanceToNow } from '../utils/time'
 
 const previewFor = (message, isMine) => {
@@ -15,6 +17,7 @@ const previewFor = (message, isMine) => {
 
 const ChatSidebar = () => {
   const { conversations, conversationsLoaded, fetchConversations } = useChatStore()
+  const presence = useSocketStore((state) => state.presence)
   const { user } = useAuthStore()
   const { userId } = useParams()
 
@@ -49,8 +52,12 @@ const ChatSidebar = () => {
           className={`flex items-center gap-3 px-4 py-3 hover:bg-surface-elevated transition-colors
             ${userId === partner.id ? 'bg-surface-elevated' : ''}`}
         >
-          <div className="relative">
+          <div className="relative shrink-0">
             <Avatar src={partner.avatar} username={partner.username} size="md" />
+            <PresenceDot
+              online={presence[partner.id]?.online ?? Boolean(partner.online)}
+              className="absolute -bottom-0.5 -right-0.5"
+            />
             {unreadCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 bg-brand-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
                 {unreadCount > 9 ? '9+' : unreadCount}
