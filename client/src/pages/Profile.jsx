@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link } from 'react-router-dom'
 import { Grid, Settings, Loader2, X, Check, Trash2,LogOut } from 'lucide-react'
 import api from '../lib/api'
 import Navbar from '../components/Navbar'
@@ -10,11 +10,11 @@ import PostGrid from '../components/PostGrid'
 import { useAuthStore } from '../store/authStore'
 import { usePostStore } from '../store/postStore'
 import toast from 'react-hot-toast'
+import useLogout from '../hooks/useLogout'
 
 const Profile = () => {
-  const { user, logout } = useAuthStore()
+  const handleLogout = useLogout()
   const { username } = useParams()
-  const navigate = useNavigate()
   const { user: currentUser, updateProfile } = useAuthStore()
   const { fetchFeed } = usePostStore()
   const [profile, setProfile] = useState(null)
@@ -58,11 +58,6 @@ const Profile = () => {
   useEffect(() => {
     if (acceptedUser?.username && acceptedUser.username === username) fetchProfile()
   }, [acceptedUser?.username, username])
-
-   const handleLogout = () => {
-    logout()
-    navigate('/login')
-  }
 
   const openList = async (type) => {
     setListType(type)
@@ -287,6 +282,7 @@ const Profile = () => {
               </button>
                <div className="w-full flex justify-center mt-4">
   <button
+    type="button"
     onClick={handleLogout}
     className="flex items-center gap-2 px-4 py-2 rounded-xl text-red-400 hover:text-red-600 hover:bg-surface-elevated transition-all"
   >
