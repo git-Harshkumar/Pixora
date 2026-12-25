@@ -1,4 +1,4 @@
-import api from './api'
+import api, { savedToken } from './api'
 
 const urlBase64ToUint8Array = (base64String) => {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
@@ -36,7 +36,13 @@ export const enablePush = async () => {
     throw new Error('Notifications need HTTPS (or localhost). This page is not a secure context.')
   }
 
+  const token = savedToken()
+  const verifySession = () => {
+    if (!token || savedToken() !== token) throw new Error('Your session has ended. Sign in to enable notifications.')
+  }
+  verifySession()
   const permission = await Notification.requestPermission()
+  verifySession()
   if (permission !== 'granted') {
     throw new Error(
       permission === 'denied'
@@ -81,6 +87,7 @@ export const enablePush = async () => {
   }
 
   let subscription = existing
+  verifySession()
   if (!subscription) {
     try {
       subscription = await registration.pushManager.subscribe({
@@ -96,19 +103,26 @@ export const enablePush = async () => {
     }
   }
 
+  if (savedToken() !== token) {
+    if (!savedToken()) await subscription.unsubscribe().catch(() => {})
+    verifySession()
+  }
   await api.post('/push/subscribe', subscription.toJSON())
   return 'subscribed'
 }
 
-export const disablePush = async () => {
-  try {
-    const registration = await navigator.serviceWorker.getRegistration()
-    const subscription = await registration?.pushManager.getSubscription()
-    if (!subscription) return 'default'
-    await api.post('/push/unsubscribe', { endpoint: subscription.endpoint })
-    await subscription.unsubscribe()
-    return 'default'
-  } catch {
-    return 'default'
-  }
+export const disablePush = async (token) => {
+  if (!pushSupported()) return 'default'
+  const registration = await navigator.serviceWorker.getRegistration()
+  const subscription = await registration?.pushManager.getSubscription()
+  if (!subscription) return 'default'
+  const serverRemoval = api.post('/push/unsubscribe', { endpoint: subscription.endpoint }, {
+    timeout: 4000,
+    ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+  })
+  // Remove both independently, so going offline does not leave this browser
+  // subscribed. A revoked endpoint is pruned by the server on next delivery.
+  const [server, browser] = await Promise.allSettled([serverRemoval, subscription.unsubscribe()])
+  if (server.status === 'rejected' && browser.status === 'rejected') throw browser.reason
+  return 'default'
 }

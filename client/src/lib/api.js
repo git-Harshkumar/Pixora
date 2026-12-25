@@ -7,26 +7,33 @@ const api = axios.create({
   withCredentials: true,
 })
 
-// Inject token from localStorage on every request
+export const savedToken = () => {
+  try { return JSON.parse(localStorage.getItem('pixora-auth') || '{}')?.state?.token || null }
+  catch { return null }
+}
+
+// Inject the current token and ignore data from a session that has ended.
 api.interceptors.request.use((config) => {
-  try {
-    const stored = JSON.parse(localStorage.getItem('pixora-auth') || '{}')
-    const token = stored?.state?.token
-    if (token) config.headers.Authorization = `Bearer ${token}`
-  } catch {}
+  const token = savedToken()
+  if (token && !config.headers.has('Authorization')) {
+    config.headers.Authorization = `Bearer ${token}`
+    config.sessionToken = token
+  }
   return config
 })
 
-// Global error handling
 api.interceptors.response.use(
-  (res) => res,
+  (response) => {
+    if (response.config.sessionToken && response.config.sessionToken !== savedToken()) {
+      throw new axios.CanceledError('This session has ended')
+    }
+    return response
+  },
   (err) => {
-    if (err.response?.status === 401) {
-      // Clear stale auth and redirect to login
+    const token = savedToken()
+    if (err.response?.status === 401 && token && err.config?.sessionToken === token) {
       localStorage.removeItem('pixora-auth')
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login'
-      }
+      if (window.location.pathname !== '/login') window.location.replace('/login')
     }
     return Promise.reject(err)
   }
