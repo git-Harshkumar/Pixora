@@ -227,6 +227,34 @@ router.get('/:userId', authenticate, async (req, res) => {
   }
 })
 
+// ─── DELETE /api/messages/:userId ─────────────────────────────────────────────
+// Clear a conversation for both people. Every message between the two of them
+// is deleted, and the photos that belong to those messages go with them (the
+// Image rows cascade from the message). Only a participant can do this; anyone
+// else gets the same empty answer, which says nothing about whether a
+// conversation exists.
+router.delete('/:userId', authenticate, async (req, res) => {
+  try {
+    const me = req.user.id
+    const other = req.params.userId
+    if (!other || other === me) return successResponse(res, { deleted: 0 })
+
+    const where = threadWhere(me, other)
+    const photos = await prisma.image.count({ where: { message: where } })
+    const { count } = await prisma.message.deleteMany({ where })
+
+    const io = req.app.get('io')
+    const payload = { by: me, participants: [me, other], deleted: count, photos }
+    io?.to(me).emit('messages:cleared', payload)
+    io?.to(other).emit('messages:cleared', payload)
+
+    return successResponse(res, { deleted: count, photos }, count ? 'Conversation cleared' : 'Nothing to clear')
+  } catch (err) {
+    console.error('[MESSAGES CLEAR]', err)
+    return errorResponse(res, 'Could not clear the conversation', 500)
+  }
+})
+
 // ─── POST /api/messages/:userId/read ──────────────────────────────────────────
 // Mark the thread as read without fetching it (used while the thread is open).
 router.post('/:userId/read', authenticate, async (req, res) => {

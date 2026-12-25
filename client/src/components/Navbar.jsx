@@ -32,9 +32,9 @@ const Navbar = () => {
   return (
     <>
       <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-surface-border">
-        <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-5xl mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo */}
-          <Link to="/" className="text-xl font-bold text-brand-400 shrink-0">
+          <Link to="/" className="text-lg sm:text-xl font-bold text-brand-400 shrink-0">
             Pixora
           </Link>
 
@@ -59,7 +59,7 @@ const Navbar = () => {
           </form>
 
           {/* Nav Icons */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5 sm:gap-1">
             <NavIcon to="/" icon={<Home size={22} />} label="Home" />
             <NavIcon to="/explore" icon={<Compass size={22} />} label="Explore" />
             <NavIcon to="/post/new" icon={<PlusSquare size={22} />} label="New Post" />
@@ -67,7 +67,7 @@ const Navbar = () => {
             <Link
               to="/messages"
               title="Messages"
-              className="relative p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
             >
               <MessageCircle size={22} />
               {unreadMessages > 0 && (
@@ -81,7 +81,7 @@ const Navbar = () => {
               type="button"
               onClick={openModal}
               title="Follow requests"
-              className="relative p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
             >
               <Bell size={22} />
               {requestCount > 0 && (
@@ -93,7 +93,7 @@ const Navbar = () => {
 
             {/* Search Icon for mobile */}
             <button
-              className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all md:hidden"
+              className="p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all md:hidden"
               onClick={() => setMobileSearch((v) => !v)}
             >
               <Search size={22} />
@@ -136,7 +136,7 @@ const NavIcon = ({ to, icon, label }) => (
   <Link
     to={to}
     title={label}
-    className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+    className="p-1.5 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
   >
     {icon}
   </Link>

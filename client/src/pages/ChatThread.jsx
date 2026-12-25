@@ -34,8 +34,10 @@ const ChatThread = () => {
     <>
       <Navbar />
       <div className="min-h-screen bg-surface pt-14">
-        <div className="max-w-5xl mx-auto px-4 py-6">
-          <div className="card overflow-hidden" style={{ height: 'calc(100vh - 8rem)' }}>
+        <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-6">
+          {/* dvh, not vh: on a phone this shrinks when the keyboard opens, so the
+              composer stays on screen instead of hiding behind it. */}
+          <div className="card overflow-hidden h-[calc(100dvh-4.5rem)] md:h-[calc(100dvh-8rem)]">
             <div className="flex h-full">
               {/* Sidebar */}
               <div className="hidden md:flex md:w-72 flex-col border-r border-surface-border overflow-y-auto">

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
-  Send, ArrowLeft, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock,
+  Send, ArrowLeft, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock, Trash2,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useChatStore } from '../store/chatStore'
@@ -25,14 +25,19 @@ const ChatWindow = ({ userId, otherUser }) => {
     sendMessage, sendImage, retryMessage,
   } = useChatStore()
   const { startTyping, stopTyping, presence, queryPresence, mergePresence } = useSocketStore()
+  const { clearConversation } = useChatStore()
+  const navigate = useNavigate()
 
   const [text, setText] = useState('')
   const [isTyping, setIsTyping] = useState(false)
   const [lightbox, setLightbox] = useState(null)
+  const [confirmClear, setConfirmClear] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const typingTimeoutRef = useRef(null)
   const listRef = useRef(null)
   const bottomRef = useRef(null)
   const fileInputRef = useRef(null)
+  const atBottomRef = useRef(true)
 
   const threadMessages = messages[userId] || []
   const partnerTyping = Boolean(typing[userId])
@@ -75,6 +80,29 @@ const ChatWindow = ({ userId, otherUser }) => {
     const list = listRef.current
     if (list) list.scrollTop = list.scrollHeight
   }, [userId])
+
+  // When the on-screen keyboard opens (or the window is resized), keep the
+  // newest message above the composer if the reader was at the bottom before.
+  // Measured before the resize, because shrinking the viewport alone makes the
+  // distance from the bottom look large.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return undefined
+    const onScroll = () => {
+      atBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 260
+    }
+    const pin = () => {
+      if (atBottomRef.current) list.scrollTop = list.scrollHeight
+    }
+    list.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', pin)
+    window.visualViewport?.addEventListener('resize', pin)
+    return () => {
+      list.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', pin)
+      window.visualViewport?.removeEventListener('resize', pin)
+    }
+  }, [])
 
   // Mark the thread read while it is open and the tab is visible
   useEffect(() => {
@@ -164,7 +192,12 @@ const ChatWindow = ({ userId, otherUser }) => {
     <div className="flex flex-col h-full min-w-0">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-surface-border shrink-0">
-        <Link to="/messages" className="md:hidden p-1.5 text-gray-400 hover:text-white">
+        <Link
+          to="/messages"
+          data-testid="back-to-list"
+          aria-label="Back to conversations"
+          className="md:hidden p-1.5 -ml-1 text-gray-400 hover:text-white"
+        >
           <ArrowLeft size={20} />
         </Link>
         {otherUser && (
@@ -179,7 +212,7 @@ const ChatWindow = ({ userId, otherUser }) => {
             <div className="min-w-0">
               <Link
                 to={`/profile/${otherUser.username}`}
-                className="font-semibold text-sm text-white hover:underline"
+                className="font-semibold text-sm text-white hover:underline block truncate"
               >
                 {otherUser.username}
               </Link>
@@ -193,6 +226,16 @@ const ChatWindow = ({ userId, otherUser }) => {
                 {otherUser.followsYou && !partnerTyping ? ' · Follows you' : ''}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              title="Clear chat"
+              aria-label="Clear chat"
+              data-testid="clear-chat"
+              className="ml-auto p-2 rounded-xl text-gray-500 hover:text-red-400 hover:bg-surface-elevated transition-colors"
+            >
+              <Trash2 size={17} />
+            </button>
           </>
         )}
       </div>
@@ -391,6 +434,62 @@ const ChatWindow = ({ userId, otherUser }) => {
           <Send size={17} />
         </button>
       </form>
+
+      {confirmClear && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Clear chat"
+          data-testid="clear-chat-dialog"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !clearing) setConfirmClear(false)
+          }}
+        >
+          <div className="card w-full max-w-sm p-5 animate-slide-up">
+            <h2 className="font-semibold text-white mb-2">Clear this chat?</h2>
+            <p className="text-sm text-gray-400 mb-1">
+              This deletes the whole conversation with {otherUser?.username || 'this person'} for
+              both of you. It cannot be undone.
+            </p>
+            <p className="text-xs text-gray-500 mb-5">
+              Photos sent in this chat are deleted too.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                disabled={clearing}
+                className="btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="clear-chat-confirm"
+                disabled={clearing}
+                onClick={async () => {
+                  setClearing(true)
+                  try {
+                    await clearConversation(userId)
+                    setConfirmClear(false)
+                    toast.success('Chat cleared for both of you')
+                    navigate('/messages')
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || 'Could not clear the chat')
+                  } finally {
+                    setClearing(false)
+                  }
+                }}
+                className="px-4 py-2 rounded-xl font-semibold text-sm bg-red-600 text-white hover:bg-red-500 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {clearing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                Clear chat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ImageLightbox
         src={lightbox?.src}

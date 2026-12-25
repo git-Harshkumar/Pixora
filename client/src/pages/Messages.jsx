@@ -28,13 +28,13 @@ const Messages = () => {
       <Navbar />
       <div className="min-h-screen bg-surface pt-14">
         <div className="max-w-3xl mx-auto px-4 py-6">
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <h1 className="text-xl font-bold text-white">Messages</h1>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h1 className="text-xl font-bold text-white shrink-0">Messages</h1>
             {notifications === 'default' && (
               <button
                 type="button"
                 onClick={handleEnable}
-                className="btn-secondary flex items-center gap-1.5 text-xs"
+                className="btn-secondary flex items-center gap-1.5 text-xs shrink-0"
               >
                 <Bell size={13} /> Enable notifications
               </button>

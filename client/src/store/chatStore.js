@@ -185,6 +185,33 @@ export const useChatStore = create((set, get) => ({
     })
   },
 
+  /** Clear the conversation for both people (server-side delete). */
+  clearConversation: async (partnerId) => {
+    const { data } = await api.delete(`/messages/${partnerId}`)
+    get().forgetConversation(partnerId)
+    return data?.data || {}
+  },
+
+  /** Drop a conversation and its thread from this client (used on both sides). */
+  forgetConversation: (partnerId) => {
+    set((state) => {
+      const messages = { ...state.messages }
+      delete messages[partnerId]
+      return {
+        messages,
+        hasMore: { ...state.hasMore, [partnerId]: false },
+        conversations: state.conversations.filter((c) => c.user.id !== partnerId),
+      }
+    })
+  },
+
+  /** The other side cleared the conversation. */
+  handleCleared: ({ participants = [], by } = {}) => {
+    const me = useAuthStore.getState().user?.id
+    const other = participants.find((id) => id !== me) || by
+    if (other && other !== me) get().forgetConversation(other)
+  },
+
   setTyping: ({ senderId, typing }) => {
     set((state) => ({ typing: { ...state.typing, [senderId]: Boolean(typing) } }))
   },
