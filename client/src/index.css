@@ -29,7 +29,8 @@
   }
 
   body {
-    @apply bg-surface text-white font-sans;
+    @apply bg-surface font-sans;
+    color: #eef2f8;
     min-height: 100vh;
   }
 
@@ -41,7 +42,14 @@
     @apply bg-surface;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-surface-border rounded-full;
+    background: #2b2f3a;
+    border-radius: 9999px;
+  }
+
+  /* Keyboard users always see where they are. */
+  :where(button, a, input, textarea, [role='button'], [tabindex]):focus-visible {
+    outline: 2px solid theme('colors.brand.400');
+    outline-offset: 2px;
   }
   ::-webkit-scrollbar-thumb:hover {
     @apply bg-brand-500;
@@ -49,41 +57,105 @@
 }
 
 @layer components {
+  /* Neumorphism: one surface for everything, shape made only by a light
+     shadow from the top left and a dark one from the bottom right. No borders,
+     no gradients, no second panel colour. */
   .btn-primary {
-    @apply px-4 py-2 rounded-xl font-semibold text-sm
-           bg-brand-600 text-white
-           hover:opacity-90 active:scale-95
-           transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply px-4 py-2 rounded-2xl font-semibold text-sm text-white
+           transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+    background: theme('colors.brand.600');
+    box-shadow: var(--neu-raised-brand);
+  }
+  .btn-primary:hover { background: theme('colors.brand.500'); }
+  .btn-primary:active {
+    background: theme('colors.brand.700');
+    box-shadow: var(--neu-inset-brand);
   }
 
   .btn-secondary {
-    @apply px-4 py-2 rounded-xl font-semibold text-sm
-           border border-surface-border text-white
-           hover:bg-surface-elevated active:scale-95
-           transition-all duration-200;
+    @apply px-4 py-2 rounded-2xl font-semibold text-sm transition-all duration-150;
+    color: #eef2f8;
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised);
   }
+  .btn-secondary:hover { color: #ffffff; }
+  .btn-secondary:active { box-shadow: var(--neu-inset); }
 
   .card {
-    @apply bg-surface-card border border-surface-border rounded-2xl;
+    @apply rounded-3xl;
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised);
   }
 
   .input {
-    @apply w-full px-4 py-3 rounded-xl
-           bg-surface-elevated border border-surface-border
-           text-white placeholder-gray-500
-           focus:outline-none focus:border-brand-500
-           transition-colors duration-200 text-sm;
+    @apply w-full px-4 py-3 rounded-2xl text-sm transition-shadow duration-150;
+    color: #eef2f8;
+    background: var(--neu-base);
+    box-shadow: var(--neu-inset);
+  }
+  .input::placeholder { color: #9aa3b2; }
+  .input:focus { outline: none; box-shadow: var(--neu-inset-deep); }
+
+  /* Raised and pressed primitives, used by the nav, composer, bubbles, badges
+     and any control that should read as a physical key. */
+  .neu {
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised);
+  }
+  .neu-sm {
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised-sm);
+  }
+  .neu-inset {
+    background: var(--neu-base);
+    box-shadow: var(--neu-inset);
+  }
+  .neu-inset-sm {
+    background: var(--neu-base);
+    box-shadow: var(--neu-inset-sm);
+  }
+  .neu-pressable:active { box-shadow: var(--neu-inset); }
+
+  .neu-bar {
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised-bar);
+  }
+
+  .neu-pop {
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised-lg);
+  }
+
+  .neu-brand {
+    background: theme('colors.brand.600');
+    box-shadow: var(--neu-raised-brand);
+  }
+  .neu-brand:hover { background: theme('colors.brand.500'); }
+  .neu-brand:active {
+    background: theme('colors.brand.700');
+    box-shadow: var(--neu-inset-brand);
+  }
+
+  .neu-hover:hover { box-shadow: var(--neu-raised-sm); }
+  .neu-hover:active { box-shadow: var(--neu-inset-sm); }
+
+  .neu-avatar { box-shadow: var(--neu-raised-sm); }
+
+  /* Message bubbles: colour carries who sent it, the shadow carries the shape. */
+  .neu-bubble-mine {
+    background: theme('colors.brand.600');
+    color: #ffffff;
+    box-shadow: var(--neu-raised-sm);
+  }
+  .neu-bubble-theirs {
+    background: var(--neu-base);
+    color: #eef2f8;
+    box-shadow: var(--neu-raised-sm);
   }
 
   .skeleton {
-    @apply bg-surface-elevated rounded-xl;
-    background: linear-gradient(
-      90deg,
-      theme('colors.surface.elevated') 25%,
-      theme('colors.surface.border') 50%,
-      theme('colors.surface.elevated') 75%
-    );
-    background-size: 200% 100%;
+    @apply rounded-xl;
+    background: #1d212a;
     animation: shimmer 1.5s infinite;
   }
 
@@ -110,9 +182,8 @@
   }
 
   .glass {
-    backdrop-filter: blur(12px);
-    background: rgba(17, 17, 24, 0.8);
-    border: 1px solid rgba(42, 42, 58, 0.6);
+    background: var(--neu-base);
+    box-shadow: var(--neu-raised-bar);
   }
 }
 
@@ -120,6 +191,42 @@
    resizes only the visual viewport cannot leave the composer stranded. */
 :root {
   --tabbar-space: var(--tabbar-height, 3.75rem);
+  --neu-base: #171a21;
+  --neu-light: rgba(255, 255, 255, 0.055);
+  --neu-dark: rgba(0, 0, 0, 0.62);
+  --neu-raised:
+    -5px -5px 12px var(--neu-light),
+    6px 6px 14px var(--neu-dark);
+  --neu-raised-sm:
+    -2px -2px 6px var(--neu-light),
+    3px 3px 7px var(--neu-dark);
+  --neu-raised-lg:
+    -8px -8px 20px var(--neu-light),
+    10px 10px 24px var(--neu-dark);
+  --neu-raised-bar:
+    -3px -3px 10px var(--neu-light),
+    5px 5px 16px var(--neu-dark);
+  --neu-raised-brand:
+    -4px -4px 10px rgba(56, 189, 248, 0.18),
+    5px 5px 14px rgba(0, 0, 0, 0.6);
+  --neu-inset:
+    inset -4px -4px 9px var(--neu-light),
+    inset 5px 5px 11px var(--neu-dark);
+  --neu-inset-sm:
+    inset -2px -2px 5px var(--neu-light),
+    inset 2px 2px 6px var(--neu-dark);
+  --neu-inset-deep:
+    inset -5px -5px 12px var(--neu-light),
+    inset 6px 6px 14px var(--neu-dark);
+  --neu-inset-brand:
+    inset -3px -3px 8px rgba(56, 189, 248, 0.16),
+    inset 4px 4px 10px rgba(0, 0, 0, 0.55);
+}
+
+/* The shadows do the dividing now, so the neutral hairlines go away. Brand and
+   danger accents keep their colour. */
+[class*='border-surface-border'] {
+  border-color: transparent;
 }
 
 /* While the keyboard is up the tab bar is out of the way, so it must not
