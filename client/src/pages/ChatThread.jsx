@@ -37,8 +37,8 @@ const ChatThread = () => {
           screen while a keyboard is open and returns to the bottom when it
           closes. The negative bottom margin cancels the page padding that the
           tab bar needs on scrolling pages. */}
-      <div className="app-screen overflow-hidden bg-surface pt-14 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0 -mb-[calc(3.75rem+env(safe-area-inset-bottom))] md:mb-0">
-        <div className="h-full max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-6 flex">
+      <div className="app-screen overflow-hidden bg-surface pt-14">
+        <div className="h-full max-w-5xl mx-auto px-2 sm:px-4 pt-2 sm:pt-6 pb-0 flex">
           <div className="card overflow-hidden flex-1 min-h-0">
             <div className="flex h-full">
               {/* Sidebar */}
