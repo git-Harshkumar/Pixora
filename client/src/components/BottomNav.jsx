@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { NavLink, Link } from 'react-router-dom'
 import { Home, Compass, PlusSquare, MessageCircle } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
@@ -14,10 +14,27 @@ import Avatar from './Avatar'
 const BottomNav = () => {
   const { user } = useAuthStore()
   const conversations = useChatStore((state) => state.conversations)
+  const ref = useRef(null)
+  // The page reserves exactly the bar's real height, so the composer can sit on
+  // the bar when the keyboard is closed and on the keyboard when it is open.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const write = () => document.documentElement.style.setProperty('--tabbar-height', `${el.offsetHeight}px`)
+    write()
+    const observer = new ResizeObserver(write)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      document.documentElement.style.removeProperty('--tabbar-height')
+    }
+  }, [])
+
   const unread = conversations.reduce((total, c) => total + (c.unreadCount || 0), 0)
 
   return (
     <nav
+      ref={ref}
       data-testid="bottom-nav"
       aria-label="Main"
       className="bottom-nav fixed bottom-0 left-0 right-0 z-40 border-t border-surface-border bg-surface/95 backdrop-blur md:hidden"
