@@ -52,7 +52,7 @@ export default function CallPanel() {
   return (
     <section
       role="dialog" aria-labelledby="call-peer" aria-describedby="call-status"
-      className="fixed z-[60] right-3 left-3 sm:left-auto top-16 sm:w-[26rem] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-surface-elevated text-white rounded-2xl border border-surface-border shadow-2xl p-4"
+      className="fixed z-[60] right-3 left-3 sm:left-auto top-16 sm:w-[26rem] max-h-[calc(100dvh-5rem)] overflow-y-auto neu-sm text-white rounded-2xl border border-surface-border shadow-2xl p-4"
     >
       <div className="flex items-center gap-3">
         <Avatar size="sm" src={call.peer.avatar} username={call.peer.username} />

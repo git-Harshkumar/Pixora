@@ -78,7 +78,7 @@ const PostCard = ({ post }) => {
           <div className="relative">
             <button
               onClick={() => setShowMenu((v) => !v)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface-elevated transition-all"
+              className="p-1.5 rounded-lg text-gray-400 hover:text-white neu-hover transition-all"
             >
               <MoreHorizontal size={18} />
             </button>
@@ -86,13 +86,13 @@ const PostCard = ({ post }) => {
               <div className="absolute right-0 top-8 z-10 card py-1 min-w-[120px] shadow-xl">
                 <button
                   onClick={handleDelete}
-                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-400 hover:bg-surface-elevated transition-colors"
+                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-400 neu-hover transition-colors"
                 >
                   <Trash2 size={14} /> Delete
                 </button>
                 <button
                   onClick={() => setShowMenu(false)}
-                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-400 hover:bg-surface-elevated transition-colors"
+                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-400 neu-hover transition-colors"
                 >
                   <X size={14} /> Cancel
                 </button>
@@ -204,7 +204,7 @@ const PostCard = ({ post }) => {
 const ActionBtn = ({ onClick, icon, active, activeClass = 'text-brand-400' }) => (
   <button
     onClick={onClick}
-    className={`p-2 rounded-xl transition-all duration-200 hover:bg-surface-elevated active:scale-90
+    className={`p-2 rounded-xl transition-all duration-200 neu-hover active:scale-90
       ${active ? activeClass : 'text-gray-300 hover:text-white'}`}
   >
     {icon}

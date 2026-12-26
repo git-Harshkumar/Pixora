@@ -37,7 +37,7 @@ const BottomNav = () => {
       ref={ref}
       data-testid="bottom-nav"
       aria-label="Main"
-      className="bottom-nav fixed bottom-0 left-0 right-0 z-40 border-t border-surface-border bg-surface/95 backdrop-blur md:hidden"
+      className="bottom-nav fixed bottom-0 left-0 right-0 z-40 neu-bar md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="flex items-stretch">
@@ -54,7 +54,7 @@ const BottomNav = () => {
         >
           {({ isActive }) => (
             <>
-              <span className={`rounded-full ${isActive ? 'ring-2 ring-brand-400' : ''}`}>
+              <span className={`rounded-full ${isActive ? 'ring-2 ring-brand-400' : 'neu-avatar'}`}>
                 <Avatar src={user?.avatar} username={user?.username} size="sm" />
               </span>
               <span>Profile</span>

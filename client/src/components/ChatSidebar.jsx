@@ -35,7 +35,7 @@ const ChatSidebar = () => {
 
   if (!conversations.length) {
     return (
-      <div className="flex flex-col items-center justify-center h-64 gap-3 text-gray-500 px-6 text-center">
+      <div className="flex flex-col items-center justify-center h-64 gap-3 text-gray-400 px-6 text-center">
         <MessageCircle size={40} strokeWidth={1.5} />
         <p className="text-sm font-medium">No conversations yet</p>
         <p className="text-xs">Open someone's profile and tap Message to start one.</p>
@@ -49,8 +49,8 @@ const ChatSidebar = () => {
         <Link
           key={partner.id}
           to={`/messages/${partner.id}`}
-          className={`flex items-center gap-3 px-4 py-3 hover:bg-surface-elevated transition-colors
-            ${userId === partner.id ? 'bg-surface-elevated' : ''}`}
+          className={`flex items-center gap-3 px-4 py-3 mx-2 my-1 rounded-2xl transition-shadow
+            ${userId === partner.id ? 'neu-inset-sm' : 'neu-hover'}`}
         >
           <div className="relative shrink-0">
             <Avatar src={partner.avatar} username={partner.username} size="md" />
@@ -68,7 +68,7 @@ const ChatSidebar = () => {
             <div className="flex items-center justify-between mb-0.5 gap-2">
               <p className="font-semibold text-sm text-white truncate">{partner.username}</p>
               {lastMessage && (
-                <span className="text-xs text-gray-500 shrink-0">
+                <span className="text-xs text-gray-400 shrink-0">
                   {formatDistanceToNow(lastMessage.createdAt)}
                 </span>
               )}
@@ -76,13 +76,13 @@ const ChatSidebar = () => {
             <div className="flex items-center gap-2">
               <p
                 className={`text-xs truncate ${
-                  unreadCount > 0 ? 'text-white font-medium' : 'text-gray-500'
+                  unreadCount > 0 ? 'text-white font-medium' : 'text-gray-400'
                 }`}
               >
                 {previewFor(lastMessage, lastMessage?.senderId === user?.id)}
               </p>
               {requestState === 'outgoing' && (
-                <span className="text-[10px] uppercase tracking-wide text-gray-500 shrink-0">
+                <span className="text-[10px] uppercase tracking-wide text-gray-400 shrink-0">
                   Requested
                 </span>
               )}

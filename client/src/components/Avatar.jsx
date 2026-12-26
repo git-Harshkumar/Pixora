@@ -18,7 +18,7 @@ const Avatar = ({ src, username, size = 'md', className = '' }) => {
       <img
         src={src}
         alt={username}
-        className={`${sizes[size]} rounded-full object-cover ring-2 ring-surface-border shrink-0 ${className}`}
+        className={`${sizes[size]} rounded-full object-cover neu-avatar shrink-0 ${className}`}
       />
     )
   }

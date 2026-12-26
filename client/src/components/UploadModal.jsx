@@ -24,7 +24,7 @@ const UploadModal = ({ file, preview, onFileChange, onClose }) => {
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
           <h2 className="font-semibold text-white">Select Photo</h2>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface-elevated transition-all">
+          <button onClick={onClose} className="p-1.5 rounded-lg text-gray-400 hover:text-white neu-hover transition-all">
             <X size={18} />
           </button>
         </div>
@@ -34,7 +34,7 @@ const UploadModal = ({ file, preview, onFileChange, onClose }) => {
           <div
             {...getRootProps()}
             className={`m-5 h-56 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-3 cursor-pointer transition-all
-              ${isDragActive ? 'border-brand-500 bg-brand-500/10' : 'border-surface-border hover:border-brand-400 hover:bg-surface-elevated'}`}
+              ${isDragActive ? 'border-brand-500 bg-brand-500/10' : 'border-surface-border hover:border-brand-400 neu-hover'}`}
           >
             <input {...getInputProps()} />
             <div className="w-14 h-14 rounded-2xl bg-brand-600 flex items-center justify-center">

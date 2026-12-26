@@ -31,7 +31,7 @@ const Navbar = () => {
 
   return (
     <>
-      <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-surface-border">
+      <nav className="fixed top-0 left-0 right-0 z-50 neu-bar">
         <div className="max-w-5xl mx-auto px-2 sm:px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
           {/* Logo */}
           <Link to="/" className="text-lg sm:text-xl font-bold text-brand-400 shrink-0">
@@ -41,7 +41,7 @@ const Navbar = () => {
           {/* Search Bar — desktop */}
           <form
             onSubmit={handleSearch}
-            className="hidden md:flex flex-1 max-w-xs items-center gap-2 bg-surface-elevated border border-surface-border rounded-xl px-3 py-1.5"
+            className="hidden md:flex flex-1 max-w-xs items-center gap-2 neu-inset rounded-xl px-3 py-1.5"
           >
             <Search size={15} className="text-gray-500 shrink-0" />
             <input
@@ -70,7 +70,7 @@ const Navbar = () => {
             <Link
               to="/messages"
               title="Messages"
-              className="relative hidden md:inline-flex p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative hidden md:inline-flex p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white neu-hover transition-all duration-200"
             >
               <MessageCircle size={22} />
               {unreadMessages > 0 && (
@@ -84,7 +84,7 @@ const Navbar = () => {
               type="button"
               onClick={openModal}
               title="Follow requests"
-              className="relative p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white neu-hover transition-all duration-200"
             >
               <Bell size={22} />
               {requestCount > 0 && (
@@ -99,7 +99,7 @@ const Navbar = () => {
               onClick={logout}
               aria-label="Log out"
               title="Log out"
-              className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-red-400 hover:bg-surface-elevated"
+              className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-red-400 neu-hover"
             >
               <LogOut size={22} />
             </button>
@@ -122,7 +122,7 @@ const NavIcon = ({ to, icon, label }) => (
   <Link
     to={to}
     title={label}
-    className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+    className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white neu-hover transition-all duration-200"
   >
     {icon}
   </Link>

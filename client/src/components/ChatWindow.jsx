@@ -348,7 +348,7 @@ const ChatWindow = ({ userId, otherUser }) => {
   return (
     <div className="flex flex-col h-full min-w-0">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-surface-border shrink-0">
+      <div className="flex items-center gap-3 px-4 py-3 shrink-0">
         <Link
           to="/messages"
           data-testid="back-to-list"
@@ -375,7 +375,7 @@ const ChatWindow = ({ userId, otherUser }) => {
               </Link>
               <p
                 className={`text-xs ${
-                  partnerPresence.online && !partnerTyping ? 'text-emerald-400' : 'text-gray-500'
+                  partnerPresence.online && !partnerTyping ? 'text-emerald-400' : 'text-gray-400'
                 }`}
                 data-testid="presence-label"
               >
@@ -389,7 +389,7 @@ const ChatWindow = ({ userId, otherUser }) => {
               disabled={inCall}
               aria-label="Start video call"
               title="Start video call"
-              className="ml-auto shrink-0 p-2 rounded-xl text-gray-300 hover:text-white hover:bg-surface-elevated disabled:opacity-40"
+              className="ml-auto shrink-0 p-2 rounded-xl text-gray-300 neu-hover disabled:opacity-40"
             >
               <Video size={19} />
             </button>
@@ -399,7 +399,7 @@ const ChatWindow = ({ userId, otherUser }) => {
               title="Clear chat"
               aria-label="Clear chat"
               data-testid="clear-chat"
-              className="shrink-0 p-2 rounded-xl text-gray-500 hover:text-red-400 hover:bg-surface-elevated transition-colors"
+              className="shrink-0 p-2 rounded-xl text-gray-400 neu-hover hover:text-red-400 transition-colors"
             >
               <Trash2 size={17} />
             </button>
@@ -408,7 +408,7 @@ const ChatWindow = ({ userId, otherUser }) => {
       </div>
 
       {otherUser?.followState === 'requested' && (
-        <div className="px-4 py-2 text-xs text-gray-400 bg-surface-elevated border-b border-surface-border">
+        <div className="px-4 py-2 text-xs text-gray-300 neu-inset-sm mx-3 my-1 rounded-xl">
           Waiting for {otherUser.username} to accept your follow request.
         </div>
       )}
@@ -425,7 +425,7 @@ const ChatWindow = ({ userId, otherUser }) => {
               type="button"
               onClick={() => loadOlderMessages(userId)}
               disabled={loadingMore || jumping}
-              className="flex items-center gap-1.5 text-xs text-gray-400 hover:text-white px-3 py-1.5 rounded-lg hover:bg-surface-elevated transition-colors"
+              className="flex items-center gap-1.5 text-xs text-gray-300 neu-hover px-3 py-1.5 rounded-xl hover:text-white transition-colors"
             >
               {loadingMore ? <Loader2 size={13} className="animate-spin" /> : <ChevronUp size={13} />}
               Load earlier messages
@@ -444,7 +444,7 @@ const ChatWindow = ({ userId, otherUser }) => {
             <p className="text-sm font-medium text-gray-300">
               {otherUser ? `No messages with ${otherUser.username} yet` : 'No messages yet'}
             </p>
-            <p className="text-xs text-gray-500">Say hi to start the conversation.</p>
+            <p className="text-xs text-gray-400">Say hi to start the conversation.</p>
           </div>
         )}
 
@@ -465,13 +465,13 @@ const ChatWindow = ({ userId, otherUser }) => {
               {msg.isReply && (msg.replyTo ? (
                 <button
                   type="button" onClick={() => jumpTo(msg.replyTo.id)} disabled={jumping || loadingMore}
-                  className="max-w-[75%] min-w-0 text-left rounded-lg border-l-2 border-brand-500 bg-surface-elevated px-2 py-1 text-xs text-gray-300 hover:text-white"
+                  className="max-w-[75%] min-w-0 text-left rounded-lg border-l-2 border-brand-500 neu-inset-sm px-2 py-1 text-xs text-gray-200 hover:text-white"
                   title="Jump to original message"
                 >
                   <span className="block truncate font-semibold">{msg.replyTo.sender.username}</span>
                   <span className="block truncate">{quoteText(msg.replyTo)}</span>
                 </button>
-              ) : <p className="rounded-lg bg-surface-elevated px-2 py-1 text-xs text-gray-400">Original message unavailable</p>)}
+              ) : <p className="rounded-lg neu-inset-sm px-2 py-1 text-xs text-gray-300">Original message unavailable</p>)}
               <div className={`flex items-end gap-2 max-w-full min-w-0 ${isMe ? 'flex-row-reverse' : ''}`}>
                 {!isMe && (
                   <Avatar src={msg.sender.avatar} username={msg.sender.username} size="xs" />
@@ -515,8 +515,8 @@ const ChatWindow = ({ userId, otherUser }) => {
                   <div
                     className={`msg-bubble ${
                       isMe
-                        ? 'bg-brand-600 text-white rounded-br-sm'
-                        : 'bg-surface-elevated border border-surface-border text-gray-200 rounded-bl-sm'
+                        ? 'neu-bubble-mine rounded-br-sm'
+                        : 'neu-bubble-theirs rounded-bl-sm'
                     } ${msg.pending ? 'opacity-70' : ''} ${
                       msg.failed ? 'ring-1 ring-red-500/70' : ''
                     }`}
@@ -550,7 +550,7 @@ const ChatWindow = ({ userId, otherUser }) => {
 
                     {msg.text && <p className="msg-text leading-relaxed">{msg.text}</p>}
 
-                    <p className={`text-xs mt-1 ${isMe ? 'text-white/60 text-right' : 'text-gray-500'}`}>
+                    <p className={`text-xs mt-1 ${isMe ? 'text-white/60 text-right' : 'text-gray-400'}`}>
                       {formatDistanceToNow(msg.createdAt)}
                     </p>
                   </div>
@@ -558,14 +558,14 @@ const ChatWindow = ({ userId, otherUser }) => {
                 {!msg.pending && !msg.failed && (
                   <button type="button" aria-label="Reply to message" title="Reply to message"
                     onClick={() => replyToMessage(msg)}
-                    className="shrink-0 p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface-elevated">
+                    className="shrink-0 p-1.5 rounded-lg text-gray-400 neu-hover hover:text-white">
                     <Reply size={16} />
                   </button>
                 )}
               </div>
 
               {(isImageOnly || emojiCount > 0) && (
-                <p className="text-xs text-gray-500 px-1">
+                <p className="text-xs text-gray-400 px-1">
                   {formatDistanceToNow(msg.createdAt)}
                 </p>
               )}
@@ -587,11 +587,11 @@ const ChatWindow = ({ userId, otherUser }) => {
         })}
 
         {lastOwnMessage?.read && (
-          <p className="text-right text-xs text-gray-500 pr-1">Seen</p>
+          <p className="text-right text-xs text-gray-400 pr-1">Seen</p>
         )}
 
         {lastOwnMessage?.pending && !lastOwnMessage?.failed && (
-          <p className="text-right text-xs text-gray-500 pr-1 flex items-center justify-end gap-1">
+          <p className="text-right text-xs text-gray-400 pr-1 flex items-center justify-end gap-1">
             <Clock size={11} /> Sending…
           </p>
         )}
@@ -602,7 +602,7 @@ const ChatWindow = ({ userId, otherUser }) => {
 
       {/* Input */}
       {replyTo && (
-        <div data-testid="reply-draft" className="shrink-0 min-w-0 flex items-center justify-between gap-2 px-4 py-2 bg-surface-elevated border-t border-surface-border">
+        <div data-testid="reply-draft" className="shrink-0 min-w-0 flex items-center justify-between gap-2 px-3 py-2">
           <div className="min-w-0 text-xs text-gray-300 border-l-2 border-brand-500 pl-2">
             <p className="font-semibold truncate">Replying to {replyTo.sender.username}</p>
             <p className="truncate">{quoteText(replyTo)}</p>
@@ -615,7 +615,7 @@ const ChatWindow = ({ userId, otherUser }) => {
       <form
         onSubmit={handleSend}
         data-testid="composer"
-        className="shrink-0 flex items-center gap-2 px-3 py-2.5 border-t border-surface-border"
+        className="shrink-0 flex items-center gap-2 px-3 py-2.5"
       >
         <input
           ref={fileInputRef}
@@ -629,11 +629,11 @@ const ChatWindow = ({ userId, otherUser }) => {
           onClick={() => setCameraOpen(true)}
           aria-label="Take a photo"
           title="Take a photo"
-          className="h-10 w-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center hover:opacity-90 active:scale-95 transition"
+          className="h-10 w-10 shrink-0 rounded-full neu-brand text-white flex items-center justify-center transition"
         >
           <Camera size={19} />
         </button>
-        <div className="relative flex flex-1 min-w-0 items-center gap-1 rounded-full border border-surface-border bg-surface-elevated pl-3.5 pr-1.5 py-1.5">
+        <div className="relative flex flex-1 min-w-0 items-center gap-1 rounded-full neu-inset pl-3.5 pr-1.5 py-1.5">
           <input
             ref={inputRef}
             type="text"
@@ -650,7 +650,7 @@ const ChatWindow = ({ userId, otherUser }) => {
             aria-label="Add emoji"
             aria-expanded={emojiOpen}
             title="Emoji"
-            className="p-1.5 rounded-full text-gray-400 hover:text-white"
+            className="p-1.5 rounded-full text-gray-300 neu-hover hover:text-white"
           >
             <Smile size={18} />
           </button>
@@ -659,7 +659,7 @@ const ChatWindow = ({ userId, otherUser }) => {
             onClick={pickFromGallery}
             aria-label="Choose from gallery"
             title="Gallery"
-            className="p-1.5 rounded-full text-gray-400 hover:text-white"
+            className="p-1.5 rounded-full text-gray-300 neu-hover hover:text-white"
           >
             <ImagePlus size={18} />
           </button>
@@ -676,7 +676,7 @@ const ChatWindow = ({ userId, otherUser }) => {
                 data-testid="emoji-picker"
                 role="dialog"
                 aria-label="Choose an emoji"
-                className="absolute bottom-full right-0 z-20 mb-2 w-64 rounded-2xl border border-surface-border bg-surface-elevated p-2 shadow-xl"
+                className="absolute bottom-full right-0 z-20 mb-2 w-64 rounded-2xl neu-pop p-2"
               >
                 <div className="grid grid-cols-8 gap-1">
                   {EMOJI.map((emoji) => (
@@ -685,7 +685,7 @@ const ChatWindow = ({ userId, otherUser }) => {
                       type="button"
                       aria-label={`Insert ${emoji}`}
                       onClick={() => insertEmoji(emoji)}
-                      className="rounded-lg py-1 text-xl leading-none hover:bg-white/10"
+                      className="rounded-lg py-1 text-xl leading-none neu-hover"
                     >
                       {emoji}
                     </button>
@@ -699,7 +699,7 @@ const ChatWindow = ({ userId, otherUser }) => {
           type="submit"
           aria-label="Send message"
           disabled={!text.trim()}
-          className="h-10 w-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center hover:opacity-90 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
+          className="h-10 w-10 shrink-0 rounded-full neu-brand text-white flex items-center justify-center transition disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Send size={17} />
         </button>
@@ -722,7 +722,7 @@ const ChatWindow = ({ userId, otherUser }) => {
               This deletes the whole conversation with {otherUser?.username || 'this person'} for
               both of you. It cannot be undone.
             </p>
-            <p className="text-xs text-gray-500 mb-5">
+            <p className="text-xs text-gray-400 mb-5">
               Photos sent in this chat are deleted too.
             </p>
             <div className="flex justify-end gap-2">

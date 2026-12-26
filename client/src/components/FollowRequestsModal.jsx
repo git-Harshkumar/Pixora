@@ -22,7 +22,7 @@ const FollowRequestsModal = () => {
           <h2 className="font-semibold text-white">Follow requests</h2>
           <button
             onClick={closeModal}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface-elevated transition-all"
+            className="p-1.5 rounded-lg text-gray-400 hover:text-white neu-hover transition-all"
           >
             <X size={18} />
           </button>
@@ -42,7 +42,7 @@ const FollowRequestsModal = () => {
               {incoming.map((request) => (
                 <div
                   key={request.id}
-                  className="flex items-center gap-3 p-3 rounded-xl hover:bg-surface-elevated transition-colors"
+                  className="flex items-center gap-3 p-3 rounded-xl neu-hover transition-colors"
                 >
                   <Avatar
                     src={request.requester.avatar}
