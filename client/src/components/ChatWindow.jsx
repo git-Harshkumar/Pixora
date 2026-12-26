@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Send, ArrowLeft, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock, Trash2, Video, Reply, X,
+  Send, ArrowLeft, Camera, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock, Trash2, Video, Reply, X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useChatStore } from '../store/chatStore'
@@ -13,6 +13,7 @@ import Avatar from './Avatar'
 import PresenceDot from './PresenceDot'
 import TypingIndicator from './TypingIndicator'
 import ImageLightbox from './ImageLightbox'
+import CameraCapture from './CameraCapture'
 import { formatDistanceToNow } from '../utils/time'
 import { prepareImage } from '../lib/image'
 import { mediaUrl } from '../lib/api'
@@ -54,6 +55,8 @@ const ChatWindow = ({ userId, otherUser }) => {
   const [lightbox, setLightbox] = useState(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
+  const [attachOpen, setAttachOpen] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const typingTimeoutRef = useRef(null)
   const listRef = useRef(null)
   const bottomRef = useRef(null)
@@ -278,6 +281,11 @@ const ChatWindow = ({ userId, otherUser }) => {
     },
     [userId, sendImage, replyTo]
   )
+
+  const pickFromGallery = () => {
+    setAttachOpen(false)
+    fileInputRef.current?.click()
+  }
 
   const handleFilePick = (e) => {
     const file = e.target.files?.[0]
@@ -590,14 +598,48 @@ const ChatWindow = ({ userId, otherUser }) => {
           className="hidden"
           onChange={handleFilePick}
         />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          title="Send a photo"
-          className="p-2.5 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-colors"
-        >
-          <ImagePlus size={19} />
-        </button>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setAttachOpen((open) => !open)}
+            aria-label="Add a photo"
+            aria-expanded={attachOpen}
+            title="Send a photo"
+            className="p-2.5 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-colors"
+          >
+            <ImagePlus size={19} />
+          </button>
+          {attachOpen && (
+            <>
+              <button
+                type="button"
+                aria-label="Close photo options"
+                tabIndex={-1}
+                onClick={() => setAttachOpen(false)}
+                className="fixed inset-0 z-10 cursor-default"
+              />
+              <div
+                data-testid="attach-menu"
+                className="absolute bottom-full left-0 z-20 mb-2 w-52 overflow-hidden rounded-xl border border-surface-border bg-surface-elevated shadow-xl"
+              >
+                <button
+                  type="button"
+                  onClick={() => { setAttachOpen(false); setCameraOpen(true) }}
+                  className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2.5 text-left text-sm text-gray-200 hover:bg-white/5"
+                >
+                  <Camera size={16} /> Take photo
+                </button>
+                <button
+                  type="button"
+                  onClick={pickFromGallery}
+                  className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2.5 text-left text-sm text-gray-200 hover:bg-white/5"
+                >
+                  <ImagePlus size={16} /> Choose from gallery
+                </button>
+              </div>
+            </>
+          )}
+        </div>
         <input
           ref={inputRef}
           type="text"
@@ -672,6 +714,19 @@ const ChatWindow = ({ userId, otherUser }) => {
         </div>
       )}
 
+      {cameraOpen && (
+        <CameraCapture
+          onClose={() => setCameraOpen(false)}
+          onCapture={(file) => {
+            setCameraOpen(false)
+            sendFile(file)
+          }}
+          onPickGallery={() => {
+            setCameraOpen(false)
+            fileInputRef.current?.click()
+          }}
+        />
+      )}
       <ImageLightbox
         src={lightbox?.src}
         alt={lightbox?.alt}
