@@ -241,6 +241,12 @@ html[data-keyboard='open'] {
   }
 }
 
+/* A call fills the screen from the live viewport, so a collapsing address bar
+   or a rotation resizes it instead of pushing the controls off the edge. */
+.call-screen {
+  height: var(--app-height, 100dvh);
+}
+
 .app-screen {
   height: var(--app-height, 100dvh);
   padding-bottom: calc(var(--tabbar-space) + env(safe-area-inset-bottom));
