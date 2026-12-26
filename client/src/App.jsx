@@ -8,6 +8,7 @@ import { useFollowStore } from './store/followStore'
 import { bindCallSocket } from './store/callStore'
 import CallPanel from './components/CallPanel'
 import BottomNav from './components/BottomNav'
+import { useAppViewport } from './hooks/useAppViewport'
 import { clearSession } from './hooks/useLogout'
 import { savedToken } from './lib/api'
 import { bindPushRefresh } from './lib/push'
@@ -38,6 +39,7 @@ const PublicOnly = ({ children }) => {
 const App = () => {
   const { user, token } = useAuthStore()
   const connect = useSocketStore((state) => state.connect)
+  useAppViewport()
 
   useEffect(() => {
     const check = (event) => {

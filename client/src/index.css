@@ -115,3 +115,17 @@
     border: 1px solid rgba(42, 42, 58, 0.6);
   }
 }
+
+/* Phone layout: the screen follows the live visual viewport, so a keyboard that
+   resizes only the visual viewport cannot leave the composer stranded. */
+.app-screen {
+  height: var(--app-height, 100dvh);
+}
+
+.bottom-nav {
+  transition: transform 0.2s ease;
+}
+
+html[data-keyboard='open'] .bottom-nav {
+  transform: translateY(110%);
+}
