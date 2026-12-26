@@ -147,7 +147,7 @@ const App = () => {
       />
 
       {user && token && <CallPanel />}
-      <div className="pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
+      <div className="pb-[calc(var(--tabbar-space,3.75rem)+env(safe-area-inset-bottom))] md:pb-0">
       <Routes>
         {/* Auth Routes */}
         <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />

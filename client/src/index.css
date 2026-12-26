@@ -118,8 +118,26 @@
 
 /* Phone layout: the screen follows the live visual viewport, so a keyboard that
    resizes only the visual viewport cannot leave the composer stranded. */
+:root {
+  --tabbar-space: var(--tabbar-height, 3.75rem);
+}
+
+/* While the keyboard is up the tab bar is out of the way, so it must not
+   reserve any space either: the composer then sits directly on the keyboard. */
+html[data-keyboard='open'] {
+  --tabbar-space: 0rem;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --tabbar-space: 0rem;
+  }
+}
+
 .app-screen {
   height: var(--app-height, 100dvh);
+  padding-bottom: calc(var(--tabbar-space) + env(safe-area-inset-bottom));
+  margin-bottom: calc(-1 * (var(--tabbar-space) + env(safe-area-inset-bottom)));
 }
 
 .bottom-nav {
