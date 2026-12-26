@@ -33,11 +33,13 @@ const ChatThread = () => {
   return (
     <>
       <Navbar />
-      <div className="min-h-screen bg-surface pt-14">
-        <div className="max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-6">
-          {/* dvh, not vh: on a phone this shrinks when the keyboard opens, so the
-              composer stays on screen instead of hiding behind it. */}
-          <div className="card overflow-hidden h-[calc(100dvh-8.25rem)] md:h-[calc(100dvh-8rem)]">
+      {/* app-screen follows the live visual viewport, so the composer stays on
+          screen while a keyboard is open and returns to the bottom when it
+          closes. The negative bottom margin cancels the page padding that the
+          tab bar needs on scrolling pages. */}
+      <div className="app-screen overflow-hidden bg-surface pt-14 pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0 -mb-[calc(3.75rem+env(safe-area-inset-bottom))] md:mb-0">
+        <div className="h-full max-w-5xl mx-auto px-2 sm:px-4 py-2 sm:py-6 flex">
+          <div className="card overflow-hidden flex-1 min-h-0">
             <div className="flex h-full">
               {/* Sidebar */}
               <div className="hidden md:flex md:w-72 flex-col border-r border-surface-border overflow-y-auto">
