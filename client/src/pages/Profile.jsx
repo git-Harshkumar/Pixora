@@ -207,7 +207,7 @@ const Profile = () => {
           <div className="card w-full max-w-sm mx-4 animate-slide-up">
             <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
               <h2 className="font-semibold text-white">Edit Profile</h2>
-              <button onClick={() => setEditOpen(false)} className="p-1.5 text-gray-400 hover:text-white rounded-lg hover:bg-surface-elevated transition-all">
+              <button onClick={() => setEditOpen(false)} className="p-1.5 text-gray-400 hover:text-white rounded-lg neu-hover transition-all">
                 <X size={18} />
               </button>
             </div>
@@ -284,7 +284,7 @@ const Profile = () => {
   <button
     type="button"
     onClick={handleLogout}
-    className="flex items-center gap-2 px-4 py-2 rounded-xl text-red-400 hover:text-red-600 hover:bg-surface-elevated transition-all"
+    className="flex items-center gap-2 px-4 py-2 rounded-xl text-red-400 hover:text-red-600 neu-hover transition-all"
   >
     <LogOut size={20} />
     Logout
@@ -308,7 +308,7 @@ const Profile = () => {
               <h2 className="font-semibold text-white capitalize">{listType}</h2>
               <button
                 onClick={() => setListOpen(false)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-surface-elevated transition-all"
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white neu-hover transition-all"
               >
                 <X size={18} />
               </button>
@@ -329,7 +329,7 @@ const Profile = () => {
                     <Link
                       key={u.id}
                       to={`/profile/${u.username}`}
-                      className="flex items-center gap-3 p-3 rounded-xl hover:bg-surface-elevated transition-colors"
+                      className="flex items-center gap-3 p-3 rounded-xl neu-hover transition-colors"
                       onClick={() => setListOpen(false)}
                     >
                       <Avatar src={u.avatar} username={u.username} size="sm" />

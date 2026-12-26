@@ -64,7 +64,7 @@ const NewPost = () => {
             ) : (
               <button
                 onClick={() => setShowModal(true)}
-                className="w-full aspect-square flex flex-col items-center justify-center gap-3 bg-surface-elevated "
+                className="w-full aspect-square flex flex-col items-center justify-center gap-3 neu-sm "
               >
                 <div className="w-16 h-16 rounded-2xl bg-brand-600 flex items-center justify-center">
                   <Image size={28} className="text-white" />

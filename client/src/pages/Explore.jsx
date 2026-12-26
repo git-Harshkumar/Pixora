@@ -50,7 +50,7 @@ const Explore = () => {
 
           {/* Search Bar */}
           <form onSubmit={handleSubmit} className="flex gap-2 mb-6">
-            <div className="flex-1 flex items-center gap-2 bg-surface-card border border-surface-border rounded-xl px-4 py-2.5">
+            <div className="flex-1 flex items-center gap-2 neu border border-surface-border rounded-xl px-4 py-2.5">
               <Search size={16} className="text-gray-500 shrink-0" />
               <input
                 type="text"
@@ -84,7 +84,7 @@ const Explore = () => {
             <Link
               key={u.id}
               to={`/profile/${u.username}`}
-              className="card flex items-center gap-4 p-4 hover:bg-surface-elevated transition-colors"
+              className="card flex items-center gap-4 p-4 neu-hover transition-colors"
             >
               <Avatar src={u.avatar} username={u.username} size="lg" />
               <div className="flex-1 min-w-0">
