@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { NavLink, Link } from 'react-router-dom'
 import { Home, Compass, PlusSquare, MessageCircle } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
@@ -7,43 +7,20 @@ import Avatar from './Avatar'
 
 /**
  * Phone-only tab bar. The desktop top bar stays as it is; a bottom bar on a
- * wide screen looks wrong, so this one hides itself at md and up. It also gets
- * out of the way while a keyboard is open, so the composer never sits behind it.
+ * wide screen looks wrong, so this one hides itself at md and up. The
+ * data-keyboard attribute set by useAppViewport moves it out of the way when a
+ * keyboard only shrinks the visual viewport.
  */
 const BottomNav = () => {
   const { user } = useAuthStore()
   const conversations = useChatStore((state) => state.conversations)
-  const [keyboardOpen, setKeyboardOpen] = useState(false)
-
-  useEffect(() => {
-    const viewport = window.visualViewport
-    const check = () => {
-      const shrunk = viewport ? window.innerHeight - viewport.height > 120 : false
-      const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')
-      setKeyboardOpen(shrunk || typing)
-    }
-    check()
-    viewport?.addEventListener('resize', check)
-    window.addEventListener('resize', check)
-    document.addEventListener('focusin', check)
-    document.addEventListener('focusout', check)
-    return () => {
-      viewport?.removeEventListener('resize', check)
-      window.removeEventListener('resize', check)
-      document.removeEventListener('focusin', check)
-      document.removeEventListener('focusout', check)
-    }
-  }, [])
-
   const unread = conversations.reduce((total, c) => total + (c.unreadCount || 0), 0)
 
   return (
     <nav
       data-testid="bottom-nav"
       aria-label="Main"
-      className={`fixed bottom-0 left-0 right-0 z-40 border-t border-surface-border bg-surface/95 backdrop-blur md:hidden transition-transform duration-200 ${
-        keyboardOpen ? 'translate-y-full' : 'translate-y-0'
-      }`}
+      className="bottom-nav fixed bottom-0 left-0 right-0 z-40 border-t border-surface-border bg-surface/95 backdrop-blur md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="flex items-stretch">
