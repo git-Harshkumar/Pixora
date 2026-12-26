@@ -13,6 +13,19 @@ export const useAppViewport = () => {
     const viewport = window.visualViewport
     let lastHeight = 0
     let lastKeyboard = null
+    let lastWidth = window.innerWidth
+    let initialHeight = Math.round(window.innerHeight)
+
+    const typing = () => /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') ||
+      document.activeElement?.isContentEditable === true
+
+    // Android shrinks the layout viewport for the keyboard, so a shrink alone
+    // is not enough to tell a keyboard from a resized window. The baseline is
+    // the tallest viewport seen in this orientation, and only a shrink while
+    // something is being typed into counts as a keyboard.
+    const resetBaseline = () => {
+      initialHeight = Math.round(window.innerHeight)
+    }
 
     const apply = () => {
       const height = Math.round(viewport?.height || window.innerHeight)
@@ -20,10 +33,17 @@ export const useAppViewport = () => {
         lastHeight = height
         root.style.setProperty('--app-height', `${height}px`)
       }
-      // Only a visual-only shrink needs the tab bar out of the way. When the
-      // layout viewport shrinks too, the bar can stay: it already sits above
-      // the keyboard and the page around it has been resized to match.
-      const keyboard = window.innerHeight - height > 120
+      if (window.innerWidth !== lastWidth) {
+        lastWidth = window.innerWidth
+        resetBaseline()
+      }
+      const layout = Math.round(window.innerHeight)
+      // iOS shrinks only the visual viewport; Android shrinks the layout one as
+      // well, which is only a keyboard when the height fell below what the page
+      // had when it was opened at this width. Comparing against the opening
+      // height rather than a running maximum means a settled page cannot stay
+      // stuck believing a keyboard is open.
+      const keyboard = height < layout - 120 || (layout < initialHeight - 120 && typing())
       if (keyboard !== lastKeyboard) {
         lastKeyboard = keyboard
         if (keyboard) root.setAttribute('data-keyboard', 'open')
@@ -39,8 +59,13 @@ export const useAppViewport = () => {
     apply()
     viewport?.addEventListener('resize', apply)
     viewport?.addEventListener('scroll', apply)
-    window.addEventListener('resize', apply)
-    window.addEventListener('orientationchange', apply)
+    const onWindowResize = () => {
+      // A real window resize, not a keyboard, when nothing is being typed into.
+      if (!typing()) resetBaseline()
+      apply()
+    }
+    window.addEventListener('resize', onWindowResize)
+    window.addEventListener('orientationchange', () => { resetBaseline(); apply() })
     window.addEventListener('pageshow', apply)
     document.addEventListener('visibilitychange', apply)
     document.addEventListener('focusin', apply)
@@ -50,7 +75,7 @@ export const useAppViewport = () => {
       window.clearInterval(timer)
       viewport?.removeEventListener('resize', apply)
       viewport?.removeEventListener('scroll', apply)
-      window.removeEventListener('resize', apply)
+      window.removeEventListener('resize', onWindowResize)
       window.removeEventListener('orientationchange', apply)
       window.removeEventListener('pageshow', apply)
       document.removeEventListener('visibilitychange', apply)
