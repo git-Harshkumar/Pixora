@@ -17,7 +17,6 @@ const Navbar = () => {
   const navigate = useNavigate()
   const logout = useLogout()
   const [searchQuery, setSearchQuery] = useState('')
-  const [mobileSearch, setMobileSearch] = useState(false)
 
   const unreadMessages = conversations.reduce((total, c) => total + (c.unreadCount || 0), 0)
   const requestCount = incoming.length
@@ -27,7 +26,6 @@ const Navbar = () => {
     if (searchQuery.trim()) {
       navigate(`/explore?q=${encodeURIComponent(searchQuery.trim())}`)
       setSearchQuery('')
-      setMobileSearch(false)
     }
   }
 
@@ -60,16 +58,19 @@ const Navbar = () => {
             )}
           </form>
 
-          {/* Nav Icons */}
+          {/* Nav Icons: the main destinations live in the phone tab bar, so this
+              row is desktop and tablet only. */}
           <div className="flex items-center gap-0.5 sm:gap-1 max-[359px]:gap-0 max-[359px]:[&_svg]:w-[18px]">
-            <NavIcon to="/" icon={<Home size={22} />} label="Home" />
-            <NavIcon to="/explore" icon={<Compass size={22} />} label="Explore" />
-            <NavIcon to="/post/new" icon={<PlusSquare size={22} />} label="New Post" />
+            <span className="hidden md:flex items-center gap-0.5 sm:gap-1">
+              <NavIcon to="/" icon={<Home size={22} />} label="Home" />
+              <NavIcon to="/explore" icon={<Compass size={22} />} label="Explore" />
+              <NavIcon to="/post/new" icon={<PlusSquare size={22} />} label="New Post" />
+            </span>
 
             <Link
               to="/messages"
               title="Messages"
-              className="relative p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
+              className="relative hidden md:inline-flex p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all duration-200"
             >
               <MessageCircle size={22} />
               {unreadMessages > 0 && (
@@ -93,14 +94,6 @@ const Navbar = () => {
               )}
             </button>
 
-            {/* Search Icon for mobile */}
-            <button
-              className="p-1 sm:p-2 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-all md:hidden"
-              onClick={() => setMobileSearch((v) => !v)}
-            >
-              <Search size={22} />
-            </button>
-
             <button
               type="button"
               onClick={logout}
@@ -112,31 +105,12 @@ const Navbar = () => {
             </button>
 
             {/* Profile Avatar */}
-            <Link to={`/profile/${user?.username}`} className="ml-0.5 sm:ml-1 p-0.5 shrink-0">
+            <Link to={`/profile/${user?.username}`} className="ml-0.5 sm:ml-1 p-0.5 shrink-0 hidden md:inline-flex">
               <Avatar src={user?.avatar} username={user?.username} size="sm" />
             </Link>
           </div>
         </div>
 
-        {/* Mobile Search Overlay */}
-        {mobileSearch && (
-          <div className="md:hidden px-4 pb-3 border-t border-surface-border pt-2">
-            <form
-              onSubmit={handleSearch}
-              className="flex items-center gap-2 bg-surface-elevated border border-surface-border rounded-xl px-3 py-2"
-            >
-              <Search size={15} className="text-gray-500" />
-              <input
-                autoFocus
-                type="text"
-                placeholder="Search users…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-transparent text-sm text-white placeholder-gray-500 outline-none flex-1"
-              />
-            </form>
-          </div>
-        )}
       </nav>
 
       <FollowRequestsModal />

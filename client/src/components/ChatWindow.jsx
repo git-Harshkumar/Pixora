@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  Send, ArrowLeft, Camera, ImagePlus, Loader2, RotateCcw, ChevronUp, Clock, Trash2, Video, Reply, X,
+  Send, ArrowLeft, Camera, ImagePlus, Loader2, Smile, RotateCcw, ChevronUp, Clock, Trash2, Video, Reply, X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useChatStore } from '../store/chatStore'
@@ -28,6 +28,12 @@ const makeQuote = (message) => {
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+const EMOJI = [
+  '😀', '😂', '😅', '😊', '😍', '😘', '😎', '🤔',
+  '😢', '😭', '😡', '🙃', '😴', '🤗', '🥳', '😇',
+  '👍', '👎', '👏', '🙏', '🤝', '💪', '✌️', '👌',
+  '❤️', '🔥', '✨', '🎉', '💯', '👀', '🥲', '🤯',
+]
 
 const ChatWindow = ({ userId, otherUser }) => {
   const { user } = useAuthStore()
@@ -55,8 +61,9 @@ const ChatWindow = ({ userId, otherUser }) => {
   const [lightbox, setLightbox] = useState(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
-  const [attachOpen, setAttachOpen] = useState(false)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [emojiOpen, setEmojiOpen] = useState(false)
+  const caretRef = useRef(null)
   const typingTimeoutRef = useRef(null)
   const listRef = useRef(null)
   const bottomRef = useRef(null)
@@ -283,9 +290,28 @@ const ChatWindow = ({ userId, otherUser }) => {
   )
 
   const pickFromGallery = () => {
-    setAttachOpen(false)
+    setEmojiOpen(false)
     fileInputRef.current?.click()
   }
+
+  // Insert at the caret so an emoji lands where the person is typing.
+  const insertEmoji = (emoji) => {
+    const field = inputRef.current
+    const start = field?.selectionStart ?? text.length
+    const end = field?.selectionEnd ?? text.length
+    setText(`${text.slice(0, start)}${emoji}${text.slice(end)}`)
+    setEmojiOpen(false)
+    caretRef.current = start + emoji.length
+    field?.focus()
+  }
+
+  // Put the caret back after the emoji once React has written the new value.
+  useEffect(() => {
+    const caret = caretRef.current
+    if (caret == null || !inputRef.current) return
+    caretRef.current = null
+    inputRef.current.setSelectionRange(caret, caret)
+  }, [text])
 
   const handleFilePick = (e) => {
     const file = e.target.files?.[0]
@@ -589,7 +615,7 @@ const ChatWindow = ({ userId, otherUser }) => {
       <form
         onSubmit={handleSend}
         data-testid="composer"
-        className="flex items-center gap-2 px-4 py-3 border-t border-surface-border"
+        className="shrink-0 flex items-center gap-2 px-3 py-2.5 border-t border-surface-border"
       >
         <input
           ref={fileInputRef}
@@ -598,61 +624,82 @@ const ChatWindow = ({ userId, otherUser }) => {
           className="hidden"
           onChange={handleFilePick}
         />
-        <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setCameraOpen(true)}
+          aria-label="Take a photo"
+          title="Take a photo"
+          className="h-10 w-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center hover:opacity-90 active:scale-95 transition"
+        >
+          <Camera size={19} />
+        </button>
+        <div className="relative flex flex-1 min-w-0 items-center gap-1 rounded-full border border-surface-border bg-surface-elevated pl-3.5 pr-1.5 py-1.5">
+          <input
+            ref={inputRef}
+            type="text"
+            data-testid="composer-input"
+            placeholder="Message..."
+            value={text}
+            onChange={handleInput}
+            onPaste={handlePaste}
+            className="flex-1 min-w-0 bg-transparent text-sm text-white placeholder-gray-500 outline-none"
+          />
           <button
             type="button"
-            onClick={() => setAttachOpen((open) => !open)}
-            aria-label="Add a photo"
-            aria-expanded={attachOpen}
-            title="Send a photo"
-            className="p-2.5 rounded-xl text-gray-400 hover:text-white hover:bg-surface-elevated transition-colors"
+            onClick={() => setEmojiOpen((open) => !open)}
+            aria-label="Add emoji"
+            aria-expanded={emojiOpen}
+            title="Emoji"
+            className="p-1.5 rounded-full text-gray-400 hover:text-white"
           >
-            <ImagePlus size={19} />
+            <Smile size={18} />
           </button>
-          {attachOpen && (
+          <button
+            type="button"
+            onClick={pickFromGallery}
+            aria-label="Choose from gallery"
+            title="Gallery"
+            className="p-1.5 rounded-full text-gray-400 hover:text-white"
+          >
+            <ImagePlus size={18} />
+          </button>
+          {emojiOpen && (
             <>
               <button
                 type="button"
-                aria-label="Close photo options"
+                aria-label="Close emoji picker"
                 tabIndex={-1}
-                onClick={() => setAttachOpen(false)}
+                onClick={() => setEmojiOpen(false)}
                 className="fixed inset-0 z-10 cursor-default"
               />
               <div
-                data-testid="attach-menu"
-                className="absolute bottom-full left-0 z-20 mb-2 w-52 overflow-hidden rounded-xl border border-surface-border bg-surface-elevated shadow-xl"
+                data-testid="emoji-picker"
+                role="dialog"
+                aria-label="Choose an emoji"
+                className="absolute bottom-full right-0 z-20 mb-2 w-64 rounded-2xl border border-surface-border bg-surface-elevated p-2 shadow-xl"
               >
-                <button
-                  type="button"
-                  onClick={() => { setAttachOpen(false); setCameraOpen(true) }}
-                  className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2.5 text-left text-sm text-gray-200 hover:bg-white/5"
-                >
-                  <Camera size={16} /> Take photo
-                </button>
-                <button
-                  type="button"
-                  onClick={pickFromGallery}
-                  className="flex w-full items-center gap-2 whitespace-nowrap px-3 py-2.5 text-left text-sm text-gray-200 hover:bg-white/5"
-                >
-                  <ImagePlus size={16} /> Choose from gallery
-                </button>
+                <div className="grid grid-cols-8 gap-1">
+                  {EMOJI.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-label={`Insert ${emoji}`}
+                      onClick={() => insertEmoji(emoji)}
+                      className="rounded-lg py-1 text-xl leading-none hover:bg-white/10"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
               </div>
             </>
           )}
         </div>
-        <input
-          ref={inputRef}
-          type="text"
-          placeholder="Message…"
-          value={text}
-          onChange={handleInput}
-          onPaste={handlePaste}
-          className="input flex-1 min-w-0"
-        />
         <button
           type="submit"
+          aria-label="Send message"
           disabled={!text.trim()}
-          className="p-2.5 rounded-xl bg-brand-600 text-white hover:opacity-90 active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          className="h-10 w-10 shrink-0 rounded-full bg-brand-600 text-white flex items-center justify-center hover:opacity-90 active:scale-95 transition disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Send size={17} />
         </button>
