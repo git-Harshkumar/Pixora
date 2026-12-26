@@ -20,18 +20,14 @@ export default {
           900: '#0c4a6e',
         },
         surface: {
-          DEFAULT: '#0a0a0f',
-          card: '#111118',
-          elevated: '#181822',
-          border: '#2a2a3a',
+          DEFAULT: '#171a21',
+          card: '#171a21',
+          elevated: '#171a21',
+          border: '#171a21',
         },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'sans-serif'],
-      },
-      backgroundImage: {
-        'brand-gradient': 'linear-gradient(135deg, #833ab4 0%, #fd1d1d 50%, #fcb045 100%)',
-        'card-gradient': 'linear-gradient(145deg, #111118, #181822)',
       },
       animation: {
         'fade-in': 'fadeIn 0.3s ease-out',
