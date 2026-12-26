@@ -7,6 +7,7 @@ import { useChatStore } from './store/chatStore'
 import { useFollowStore } from './store/followStore'
 import { bindCallSocket } from './store/callStore'
 import CallPanel from './components/CallPanel'
+import BottomNav from './components/BottomNav'
 import { clearSession } from './hooks/useLogout'
 import { savedToken } from './lib/api'
 import { bindPushRefresh } from './lib/push'
@@ -144,6 +145,7 @@ const App = () => {
       />
 
       {user && token && <CallPanel />}
+      <div className="pb-[calc(3.75rem+env(safe-area-inset-bottom))] md:pb-0">
       <Routes>
         {/* Auth Routes */}
         <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
@@ -160,6 +162,8 @@ const App = () => {
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </div>
+      <BottomNav />
     </BrowserRouter>
   )
 }
